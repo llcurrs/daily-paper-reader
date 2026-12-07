@@ -1,0 +1,785 @@
+Title: Interference-Aware Frequency-Domain Fusion for Multi-Modal Saliency Detection
+
+URL Source: https://arxiv.org/pdf/2611.37120v1
+
+Published Time: Mon, 30 Nov 2026 04:40:34 GMT
+
+Number of Pages: 16
+
+Markdown Content:
+# Interference-Aware Frequency-Domain Fusion for Multi-Modal Saliency Detection 
+
+Haifa Zhang, Yijing Wang, and Zhiqiang Zuo 
+
+Abstract —RGB-depth (RGB-D) and RGB-thermal (RGB-T) salient object detection (SOD) exploit complementary sensing, but degraded inputs can introduce unreliable structures and misleading responses into cross-modal fusion. We address this interference with Frequency-Domain Modality Reliability Rout-ing (FMRR), a lightweight, architecture-preserving pre-fusion contribution-routing interface for existing bimodal SOD de-tectors. FMRR jointly observes normalized Fourier-amplitude statistics from both inputs and allocates two relative participation weights under a fixed budget. The weights scale the complete fea-ture hierarchies, while sample-level modality dropout (MD) trains one shared detector for complete, RGB-only, and auxiliary-only inputs via the original SOD objective. Matched comparisons show that combining MD and FMRR improves complete-input predic-tion and single-modality fallback. Under identical MD training, FMRR comes within 0.010 Sm of an availability-flag hard gate on missing inputs and improves over alternative mechanisms on nonzero and degraded inputs. Its weights track degradation severity and the per-sample advantage of independently trained single-modality detectors. Experiments cover three RGB-T and five RGB-D benchmarks using ConTriNet, LSNet, DFM-Net, and VST-T++. On ConTriNet, the complete-input RGB-D means are 0.901 Sm, 0.942 adaptive E-measure, 0.898 adaptive F-measure, and 0.037 MAE, with at most 249,458 additional parameters. These results show that regulating modality contributions before fusion improves prediction while suppressing interference from unreliable inputs. 
+
+Index Terms —Multi-modal salient object detection; RGB-D salient object detection; RGB-T salient object detection; modality reliability routing; frequency-domain fusion; interference sup-pression 
+
+1. I NTRODUCTION 
+
+Salient object detection (SOD) predicts the image regions that attract human attention and supports segmentation, track-ing, image editing, and robotic perception. RGB-depth (RGB-D) and RGB-thermal (RGB-T) SOD complement visible appearance with geometric or thermal evidence, improving saliency prediction in scenes where one sensor alone is am-biguous [1]–[3]. This benefit depends on the evidence carried by each stream: depth may reveal object boundaries that are weak in RGB, while thermal sensing may retain foreground contrast under poor illumination. Most bimodal detectors strengthen the way two representa-tions interact through attention, multi-scale aggregation, and specialized decoding [3]–[7]. Yet the value of a stream varies from sample to sample. A depth map with missing measure-ments, a thermal image dominated by background heat, or a weak RGB observation can inject responses that are repeatedly 
+
+Tianjin Key Laboratory of Intelligent Unmanned Swarm Technology and System, School of Electrical and Information Engineering, Tianjin University, Tianjin 300072, China. 
+
+propagated by the subsequent fusion hierarchy. This motivates assessing the contribution of each modality before fusion, so that unreliable evidence is attenuated before it propagates through the detector. Quality-aware feature manipulation and learned multimodal gating provide related ways to regulate modality contributions [8], [9]. We propose FMRR as a lightweight, architecture-preserving pre-fusion contribution-routing interface rather than redesign-ing existing detectors or replacing native fusion. Its attach-ment point follows the host architecture’s feature-flow topol-ogy. Joint modality observations produce fixed-budget, task-guided participation weights before detector-specific interac-tion. Fig. 1 compares the baseline and routed detector under complete and single-modality inputs. FMRR is trained with sample-level modality dropout (MD), which exposes the shared detector to complete, RGB-only, and auxiliary-only states. Modality dropout has been used to improve prediction with missing channels [10]; here, it is coupled with an explicit routing pathway before fusion. The original SOD objective trains the routing weights through their effect on the final prediction, without sensor-quality annota-tions or an auxiliary routing loss. This coupling connects the availability changes seen during training to the suppression of unreliable feature responses. FMRR instantiates this interface by normalizing each input, summarizing its filtered Fourier-amplitude distribution, jointly observing the descriptors, and allocating a fixed participa-tion budget. A coupled softmax makes the shares relative. They scale the hierarchies before native interaction, while the original SOD objective supplies feedback through the final prediction. Identity-initialized routing preserves the native encoders, fusion, decoder, and objective. Experiments test the demand–pathway mechanism, graded and real modality changes, and transfer across native fusion designs. The main contributions are summarized as follows:  
+
+> •
+
+We formulate modality robustness as task-guided pre-fusion contribution routing, learning sample-dependent relative modality participation from joint observations, controlled availability changes, and the native SOD ob-jective.  
+
+> •
+
+We develop FMRR as a lightweight, architecture-preserving plug-in interface that applies fixed-budget rel-ative weights to complete modality feature hierarchies before each detector’s native interaction, while retaining its original encoders, fusion modules, decoder, and task objective.  
+
+> •
+
+We validate the formulation through matched factorial and admission-mechanism comparisons, graded and real 1arXiv:2611.37120v1 [cs.CV] 27 Nov 2026 0.7 0.8 0.9       
+
+> Score
+> RGB-T: Sm
+> 0.7 0.8 0.9
+> RGB-T: adpF
+> Full RGB only Aux. only
+> 0.7 0.8 0.9
+> Score
+> RGB-D: Sm
+> Full RGB only Aux. only
+> 0.7 0.8 0.9
+> RGB-D: adpF
+> A0: baseline A3: MD + FMRR Fig. 1. Matched A0 and A3 behavior for ConTriNet under complete, RGB-only, and auxiliary-only inference. Bars are five-seed test-set means over the corresponding RGB-T or RGB-D benchmarks.
+
+degradation analyses, external single-modality references, and integrations with two RGB-T detectors and dedicated RGB-D detectors. 2. R ELATED WORK 
+
+2.1 RGB-T Salient Object Detection 
+
+RGB-T SOD combines visible and thermal infrared im-ages. Early RGB-T benchmarks include VT821 [11] and VT1000 [12], while VT5000 [2] provides a larger-scale bench-mark with more diverse scenes. Traditional approaches often relied on graph models or hand-crafted cross-modal cues. Modern deep networks learn modality-specific and cross-modal features in an end-to-end manner [3]–[6], [13], [14]. The main design question in RGB-T SOD is how to exploit the complementary properties of the two modalities. RGB images preserve texture and semantic appearance, but fail in low-light or visually confusing environments. Thermal images are more robust to illumination, but usually lack fine-grained texture and may introduce ambiguous heat responses. Recent methods therefore design fusion modules that balance these streams, including CNN-based dual-stream interaction, one-stream refinement, transformer-based cross-modal mix-ing, edge-aware designs, and progressive cross-modal cross-scale fusion [3], [7], [13]. ConTriNet [13] follows a divide-and-conquer principle. It uses a unified encoder and three flows to separately explore RGB-specific, thermal-specific, and complementary information. Its Modality-induced Feature Modulator, Residual Atrous Spatial Pyramid Module, and Modality-aware Dynamic Aggregation Module are designed to reduce modality discrepancy and aggregate saliency cues. LSNet [14], in contrast, focuses on efficiency. It uses alightweight backbone and transfer-based training mechanisms to improve feature quality without increasing inference cost. These methods make RGB-T interaction increasingly ex-pressive. FMRR complements them with an earlier partici-pation decision: the observation branch reads the raw inputs, while the allocated shares regulate the resulting feature hi-erarchies before native fusion. The encoder inputs and the backbone-specific interaction pathway remain unchanged. 
+
+2.2 RGB-D Salient Object Detection 
+
+RGB-D SOD has been studied with datasets such as NJU2K [15], NLPR [16], DES [17], LFSD [18], and SIP [19]. Depth cues can help separate foreground and background, especially when RGB texture is confusing. However, depth quality varies across sensors and scenes. A shallow object, reflective surface, or missing depth region can provide mis-leading geometric evidence. RGB-D SOD therefore needs not only mechanisms that exploit depth when it is useful, but also mechanisms that reduce its influence when it is unreliable. Representative RGB-D SOD models have explored depth quality assessment, depth distillation, cross-modal weighting, selective modulation, hierarchical interaction, and depth-aware fusion [8], [20]–[22]. The RGB-D and RGB-T settings share the same high-level requirement: complementary evidence should be admit-ted in a sample-dependent manner. RGB-D methods such as JL-DCF, SSMA, DFM-Net, SPNet, CIR-Net, CAVER, and VST++ develop increasingly capable interaction and quality-aware feature processing [3], [8], [20], [21], [23]–[25]. We retain these native interactions and place a shared participation interface immediately before them. 
+
+2.3 Robust and Modality-Incomplete Learning 
+
+Robust multimodal learning studies complete, degraded, and missing inputs. RGB-D quality-aware models selectively manipulate depth features [8], [26]; GRNet develops a gen-eralizable cross-modal interaction design for anti-interference learning [27]; UniMRSeg reconstructs and aligns incomplete representations [28]; and CoLA combines a language-based quality assessor with Conditional Dropout [29]. Our for-mulation adopts sample-level availability intervention as the demand, a modality-level path before native fusion, and the original SOD objective as feedback. The matched comparisons in Sec. 4.6 hold the intervention and backbone fixed when evaluating alternative admission mechanisms. 
+
+2.4 Frequency-Domain Observation for Modality Routing 
+
+Frequency-domain representations provide a compact image-wide description and have been used for feature learn-ing and cross-modal fusion [30], [31]. FMRR uses normalized log-amplitude statistics only to allocate image-wide modality participation. Because Fourier amplitude is invariant to an ideal circular translation, FMRR does not estimate pure rela-tive displacement; the detector’s native fusion pathway remains responsible for spatial correspondence. Sec. 5.1 compares this observation space with spatial statistics, a hand-crafted quality vector, and a parameter-matched CNN under the same participation interface. Appendix E evaluates this division of roles under relative auxiliary-stream shifts. 23. P ROPOSED METHOD 
+
+3.1 Problem Formulation and Overview 
+
+Let xr ∈ RCr ×H×W denote an RGB input and xa ∈
+
+RCa×H×W denote the auxiliary depth or thermal input. A baseline detector extracts feature hierarchies {f rl }Ll=1 and 
+
+{f al }Ll=1 , combines them through a native cross-modal path-way Φ, and predicts a saliency map with decoder D:
+
+f ml = Elm(xm), ˆy = D Φ( {f rl }Ll=1 , {f al }Ll=1 ) , (1) We introduce a participation interface before Φ. FMRR jointly predicts two non-negative shares from the raw inputs and preserves a fixed total budget: 
+
+wr + wa = 2 , ¯f ml = wmf ml , (2) 
+
+ˆy = D Φ( { ¯f rl }Ll=1 , { ¯f al }Ll=1 ) . (3) The identity allocation is (wr , w a) = (1 , 1) . Increasing one share reduces the other under the fixed budget. Here, task utility refers to a modality’s sample-dependent predictive usefulness for SOD. The routing weights express task-guided relative participation and are learned through the native SOD objective (Fig. 2). 
+
+3.2 Modality Dropout 
+
+Sample-level modality dropout creates the controlled in-tervention used to guide participation. For each sample i,
+
+di ∼ Bernoulli( p) decides whether a stream is removed, and 
+
+qi ∼ Bernoulli(0 .5) selects the stream to remove: 
+
+(˜ xri , ˜xai ) = 
+
+
+
+(0 , x ai ), di = 1 , q i = 0 ,
+
+(xri , 0) , di = 1 , q i = 1 ,
+
+(xri , x ai ), di = 0 .
+
+(4) The main configuration uses p = 0.5, which preserves complete samples while regularly exposing the network to two controlled contrasting states. FMRR turns this intervention into a learnable participation signal: it attenuates the feature hierarchy generated by the unavailable stream and preserves the contribution of the available stream before repeated cross-modal interaction. This explicit control adjusts feature con-tributions with input availability while preserving the native fusion operations. This intervention is deliberately sensor-agnostic: it sup-plies a clear contrast between useful and unavailable streams without introducing corruption labels or a separate quality objective. The learned policy is subsequently evaluated on nonzero substitutes, graded local degradations, and real sensor states. 
+
+3.3 Frequency-Domain Modality Reliability Routing (FMRR) 
+
+For each modality m ∈ { r, a }, FMRR first applies per-image, per-channel normalization: 
+
+zmc = ˜xmc − μhw (˜ xmc )
+
+pσ2
+
+> hw
+
+(˜ xmc ) + ϵ . (5) Here μhw and σ2 
+
+> hw
+
+are the spatial mean and variance of each channel, and ϵ > 0 stabilizes the denominator. Mean subtraction removes global offsets, while variance normal-ization reduces sensitivity to input scale. Appendix E eval-uates photometric stability and relative spatial shifts. A real two-dimensional Fourier transform then produces the log-amplitude representation: 
+
+Am = log(1 + |F rf f t 2(zm)|) . (6) 
+
+ˆAm = Am ⊙ Gm, (7) where Gm is a learnable channel-wise spectral filter. It is bilinearly resized when the test resolution differs from the initialized spectral size. This filter operates in the observation branch; the native encoders receive the detector inputs directly. Channel-wise mean, standard deviation, and maximum over the frequency grid form the descriptor: 
+
+sm =
+
+h
+
+μ( ˆAm), σ ( ˆAm), max( ˆAm)
+
+i
+
+∈ R3Cm . (8) The two descriptors are concatenated so that participation is allocated from their joint state rather than predicted indepen-dently. The concatenated descriptor has 3( Cr + Ca) entries. A shared MLP maps it to two logits, with one output for each modality: 
+
+q = [ sr ; sa], u = W2 δ(W1q + b1) + b2, (9) 
+
+wr
+
+wa
+
+
+
+= 2 softmax( u). (10) Here W1 ∈ Rh×3( Cr +Ca) and W2 ∈ R2×h are the MLP weight matrices; b1 ∈ Rh and b2 ∈ R2 are their biases. The hidden width is h, and δ is ReLU. The final layer has zero-initialized weights and bias, so Eq. (10) begins exactly at (1 , 1) . The fixed budget gives each coefficient a direct relative interpretation: wr > 1 reallocates participation toward RGB, whereas wa > 1 reallocates it toward the auxiliary stream. The same share is applied to every level of a modality hierarchy, creating one coherent admission decision before repeated native fusion. 
+
+3.4 Integration Into Bimodal Detectors 
+
+For ConTriNet, the shares scale every element of the Res2Net-based RGB and auxiliary feature tuples before the original Modality-induced Feature Modulator and subsequent aggregation modules [32]. For LSNet, they scale all five MobileNetV2 feature levels before native fusion [33]. These two integrations evaluate the same pathway in strong and lightweight RGB-T/RGB-D architectures. We also integrate FMRR into the dedicated RGB-D de-tectors DFM-Net [8] and VST-T++ [25]. The shares scale five RGB/depth hierarchies before DFM-Net’s depth-quality processing and additive fusion, and the token hierarchies before VST-T++ cross-modal interaction. These integrations retain the native encoders, interaction modules, decoders, and objectives while validating topology-compatible placement: the routing principle is shared, but its attachment point and routed hierarchy follow each architecture’s native feature flow (Appendix D), without redesigning fusion. 3Bimodal Input 
+
+RGB 
+
+Depth / Thermal 
+
+Training -only 
+
+Modality Dropout 
+
+Full 
+
+Mask RGB 
+
+Mask Aux. 
+
+FMRR Module 
+
+RGB Branch 
+
+Auxiliary Branch     
+
+> Norm. rFFT2 Log
+> spectrum
+> Spectral
+> filter
+> Mean /
+> Std / Max
+> Norm. rFFT2 Log
+> spectrum
+> Spectral
+> filter
+> Mean /
+> Std / Max
+
+## sr
+
+## sa
+
+## [sr ; sa] Joint MLP  2 × Softmax 
+
+> Initial shares: (1, 1)
+
+## wr
+
+## wa
+
+wr + wa = 2 
+
+RGB 
+
+Encoder 
+
+Auxiliary 
+
+Encoder 
+
+> Feature hierarchy
+> Feature hierarchy
+
+## ×
+
+## ×
+
+## wr
+
+## wa 
+
+> Native
+> Fusion Decoder
+
+Output 
+
+> GT
+> Native
+> SOD loss
+> Training only
+
+Existing detector 
+
+> Task
+> feedback
+
+Fig. 2. Overview of guided pre-fusion modality participation. MD-selected inputs feed the spectral observation branches and native encoders in parallel. FMRR jointly allocates two shares with wr + wa = 2 and scales each modality’s complete feature hierarchy before native fusion. The dashed feedback path represents supervision from the native SOD objective through the detector. 
+
+3.5 Training Objective and Participation Learning 
+
+FMRR learns participation from the native task supervision without explicit sensor-quality annotations, corruption labels, or an auxiliary routing loss. Let Lbase denote the complete objective of the selected detector, including its main and original side-output terms. Training retains: 
+
+Ltotal = Lbase . (11) Because wm scales every level, the chain rule aggregates feed-back from this unchanged task objective across the complete hierarchy: 
+
+∂Ltotal 
+
+∂w m =
+
+> L
+
+X
+
+> l=1
+
+ ∂Ltotal 
+
+∂ ¯f ml
+
+, f ml
+
+
+
+. (12) Through the coupled softmax in Eq. (10), the difference between the two hierarchy-level signals reallocates the fixed budget. MD makes this contrast repeatedly observable, while the original SOD loss evaluates the resulting prediction. The allocator thus adjusts relative participation through prediction-loss feedback. 
+
+3.6 Plug-in Complexity 
+
+FMRR adds two spectral filters and one joint two-layer allocator. For modality channel counts Cr and Ca, spectral size H × (⌊W/ 2⌋ + 1) , and hidden dimension h, its parameter count is: N = ( Cr + Ca)H(⌊W/ 2⌋ + 1) + 3 h(Cr + Ca) + 3 h + 2 . (13) The first term contains the learnable filters and the remaining terms contain the joint MLP. FMRR adds 249,458 parameters (0.249 M) for the 352 × 352 , 3+1-channel ConTriNet con-figuration, 152,210 parameters (0.152 M) for the 224 × 224 ,3+3-channel LSNet/VST-T++ configurations, and 132,338 pa-rameters (0.132 M) for the 256 ×256 , 3+1-channel DFM-Net configuration. Table 1 reports these increments together with the original and resulting total detector sizes. The encoders, interaction modules, and decoder remain unchanged. 
+
+TABLE 1 PARAMETER ACCOUNTING FOR THE FOUR INTEGRATION BACKBONES .ORIGINAL DENOTES THE COMPLETE BASELINE DETECTOR , ADDED DENOTES FMRR ALONE , AND TOTAL IS THEIR SUM .
+
+Detector Original (M) Added (M) Total (M) Increase (%) ConTriNet [13] 35.070 0.249 35.319 0.711 LSNet [14] 5.390 0.152 5.542 2.824 DFM-Net [8] 2.217 0.132 2.350 5.968 VST-T++ [25] 100.510 0.152 100.662 0.151 
+
+4. E XPERIMENTS 
+
+4.1 Datasets and Protocol 
+
+RGB-T experiments follow the ConTriNet protocol: 2,500 image pairs of VT5000 [2] are used for training, and test-ing uses the remaining 2,500 VT5000 pairs together with VT821 [11] and VT1000 [12]. RGB-D experiments train on 4Algorithm 1 Joint FMRR Training and Inference 
+
+Require: RGB input xr , auxiliary input xa, detector encoders 
+
+Er , E a, fusion Φ, decoder D 
+
+> 1:
+
+if training then  
+
+> 2:
+
+Apply sample-level modality dropout to obtain ˜xr , ˜xa 
+
+> 3:
+
+else  
+
+> 4:
+
+Set ˜xr = xr and ˜xa = xa unless a robustness mode explicitly drops one modality  
+
+> 5:
+
+end if  
+
+> 6:
+
+for m ∈ { r, a } do  
+
+> 7:
+
+Normalize ˜xm per image and channel to obtain zm 
+
+> 8:
+
+Compute Am = log(1+ |F rf f t 2(zm)|) and filter it with 
+
+Gm 
+
+> 9:
+
+Pool mean, standard deviation, and maximum statistics into sm 
+
+> 10:
+
+end for  
+
+> 11:
+
+Jointly allocate [wr , w a] = 2 softmax(MLP([ sr ; sa]))  
+
+> 12:
+
+Extract feature pyramids {f rl } = Er (˜ xr ) and {f al } =
+
+Ea(˜ xa) 
+
+> 13:
+
+Reweight features ¯f rl = wr f rl and ¯f al = waf al 
+
+> 14:
+
+Predict saliency map ˆy = D(Φ( { ¯f rl }, { ¯f al })) 
+
+the training portions of NJU2K [15] and NLPR [16] and test on NJU2K, NLPR, DES [17], LFSD [18], and SIP [19]; DFM-Net and VST-T++ follow the same RGB-D split. Neither protocol defines a separate validation set, so all benchmark and mechanism analyses are reported on these test sets. Within each backbone, settings share the data split, training dura-tion, final-epoch checkpoint rule, and evaluation procedure. One checkpoint is evaluated under complete input, RGB-only input, auxiliary-only input, nonzero substitutes, local masks, and held-out sensor degradations. Local holes and masks are sampled independently of saliency ground truth. 
+
+4.2 Evaluation Metrics 
+
+We report MAE, structure measure Sm, adaptive E-measure (adpE), adaptive F-measure (adpF), and weighted F-measure 
+
+F wβ [34]–[36]. Lower MAE is better; higher values are bet-ter for the remaining metrics. Sm is the primary metric in matched analyses, while F wβ and the foreground statistics in Appendix C characterize single-stream structural recovery. 
+
+4.3 Implementation Details 
+
+Every detector in the main benchmark Tables 2–4 was reproduced under its documented architecture-specific proto-col; no published final checkpoint is used. ConTriNet, LSNet, DFM-Net, and VST-T++ also support the controlled factorial, routing, and transfer analyses. Specifically, ConTriNet uses 352 × 352 inputs and a 100-epoch training schedule, while LSNet uses 224 × 224 inputs and a 20-epoch schedule. DFM-Net and VST-T++ retain their respective 256 × 256 and 224 × 224 RGB-D configurations. Unless otherwise specified, MD-enabled settings use a dropout probability of p = 0 .5. For A1, some runs at the original rates showed non-finite gradients or nonconvergence; the five reported converged runs use reduced, backbone-specific learn-ing rates. All five A3 runs converged at the original rates. The FMRR allocator uses a 16-dimensional hidden layer with zero-initialized output weights and biases, giving equal initial participation shares of (1 , 1) . For each run, the final-epoch checkpoint is evaluated under complete, single-modality, and degraded-input conditions without additional fine-tuning. The native task objective of each detector is preserved throughout training. 
+
+4.4 Complete Input and Cross-Architecture Transfer 
+
+The complete-input comparison tests whether interference-aware routing improves different native fusion designs. Ta-bles 2 and 3 anchor this comparison on the RGB-T and RGB-D test protocols. On RGB-T, the coupled model im-proves ConTriNet on every dataset and metric; on RGB-D, it improves the five-dataset mean of every metric and lowers MAE on every dataset. LSNet improves on all three RGB-T datasets and obtains larger RGB-D gains. Table 4 extends the identical interface to lightweight DFM-Net and transformer-based VST-T++; against baselines trained under the same protocol, the routed models improve Sm and MAE on all five RGB-D benchmarks. The added parameters account for 5.968% and 0.151% of their respective original detector sizes, as detailed in Table 1. Appendix D further confirms the same complete/nonzero/graded advantage under the full matched state protocol. Each FMRR-enhanced model is paired with its own re-produced baseline under matched backbone-specific training schedules. The comparison therefore evaluates the complete MD–FMRR configuration within each detector. Rows la-beled “+FMRR (Ours)” identify our method; the adjacent unmodified detector rows are its matched baselines. DFM-Net and VST-T++ extend this evaluation to dedicated RGB-D architectures with different interaction designs, while retaining their original fusion and decoding pathways. Together, these integrations test the same participation rule across both sensing combinations and backbone families. 
+
+4.5 Emergence from Demand and Pathway 
+
+Table 5 tests the demand–pathway mechanism directly. A1 introduces availability contrast without a participation path, and A2 provides the path without repeated availability contrast. A3 is the only setting that combines both elements and consis-tently yields strong complete-, RGB-only-, and auxiliary-only prediction on both modality combinations. A1 exposes the detector to complete and single-modality states without adding a pathway that can change how much each stream participates in fusion. Under the stabilized A1 setting, complete-input Sm is 0.010 below A0 while both single-modality states improve in all four primary task– backbone combinations. Related availability trade-offs have been reported for dual-modal SOD [29] and audio-visual recognition [56]. Tables 5 and 16 show the same pattern across ConTriNet, LSNet, DFM-Net, and VST-T++. A3 retains the original backbone learning rate and exceeds A0 in every input state. 5TABLE 2 FULL -MODALITY RGB-T SOD COMPARISON . L EARNING -BASED DETECTORS FOLLOW SEC . 4.1 ( FIVE -SEED MEANS ); MTMR, M3S-NIR, AND SGDL     
+
+> USE THEIR RELEASED SETTINGS . B OLD /UNDERLINE DENOTES BEST /SECOND -BEST ;TIES AT THE REPORTED PRECISION SHARE THE SAME MARK .“+FMRR (O URS )” IS THE COMPLETE MD–FMRR CONFIGURATION .
+
+Method VT821 VT1000 VT5000 
+
+Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓
+
+S2MA [21] 0.826 0.826 0.714 0.083 0.910 0.911 0.841 0.031 0.846 0.864 0.744 0.058 JL-DCF [20] 0.835 0.823 0.719 0.079 0.903 0.893 0.826 0.033 0.854 0.853 0.733 0.052 HAIN [37] 0.844 0.875 0.777 0.050 0.911 0.923 0.875 0.028 0.860 0.893 0.802 0.043 SPNet [23] 0.854 0.884 0.808 0.040 0.910 0.929 0.872 0.026 0.861 0.896 0.829 0.038 DCMF [38] 0.844 0.859 0.822 0.059 0.909 0.905 0.831 0.029 0.853 0.866 0.745 0.054 CIR-Net [24] 0.851 0.880 0.773 0.049 0.906 0.914 0.854 0.031 0.865 0.896 0.788 0.043 TBINet [39] 0.881 0.916 0.836 0.034 0.921 0.934 0.894 0.024 0.882 0.921 0.836 0.035 RAFNet [26] 0.876 0.902 0.819 0.042 0.924 0.930 0.883 0.022 0.881 0.917 0.830 0.037 PopNet [40] 0.850 0.878 0.787 0.047 0.920 0.929 0.887 0.022 0.876 0.912 0.828 0.035 HiDANet [22] 0.883 0.916 0.838 0.035 0.916 0.934 0.889 0.025 0.878 0.916 0.840 0.034 MTMR [11] 0.715 0.809 0.653 0.112 0.698 0.825 0.705 0.121 0.673 0.790 0.589 0.115 M3S-NIR [41] 0.719 0.851 0.722 0.141 0.717 0.819 0.705 0.147 0.640 0.775 0.565 0.172 SGDL [12] 0.759 0.840 0.723 0.086 0.778 0.846 0.761 0.091 0.738 0.815 0.667 0.090 ADF [2] 0.802 0.837 0.710 0.079 0.905 0.915 0.842 0.036 0.858 0.882 0.767 0.050 MIDD [4] 0.863 0.884 0.793 0.049 0.896 0.916 0.863 0.033 0.849 0.886 0.784 0.049 CSRNet [42] 0.880 0.898 0.821 0.043 0.906 0.916 0.867 0.026 0.859 0.900 0.806 0.046 CGFNet [6] 0.874 0.907 0.833 0.038 0.917 0.931 0.897 0.028 0.879 0.910 0.848 0.038 MMNet [43] 0.867 0.886 0.788 0.042 0.908 0.917 0.853 0.029 0.851 0.883 0.769 0.046 MIA [44] 0.839 0.842 0.737 0.074 0.919 0.920 0.857 0.028 0.873 0.883 0.781 0.044 ECFFNet [5] 0.868 0.892 0.800 0.038 0.912 0.920 0.867 0.025 0.870 0.902 0.802 0.040 OSRNet [45] 0.868 0.885 0.804 0.046 0.922 0.932 0.886 0.025 0.869 0.903 0.819 0.042 CAVER [3] 0.885 0.911 0.832 0.035 0.932 0.934 0.893 0.019 0.882 0.919 0.838 0.035 LSNet [14] 0.877 0.911 0.827 0.033 0.924 0.936 0.887 0.022 0.876 0.916 0.827 0.036 LSNet+FMRR (Ours) 0.879 0.913 0.829 0.032 0.926 0.938 0.889 0.021 0.878 0.918 0.829 0.035 ConTriNet [13] 0.891 0.918 0.839 0.034 0.936 0.940 0.898 0.018 0.888 0.925 0.844 0.034 ConTriNet+FMRR (Ours) 0.909 0.928 0.864 0.027 0.952 0.963 0.927 0.017 0.910 0.938 0.888 0.027 
+
+4.6 Matched Admission-Pathway Comparison 
+
+Table 6 compares participation pathways with MD, data splits, schedules, and downstream detectors held fixed. The availability-flag hard gate is strongest on exactly missing inputs, where the flag identifies the unavailable stream. On nonzero and graded inputs the flag no longer separates useful from harmful evidence, and FMRR gives the best results. The foreground-area and background-response statistics in Appendix C compare A0 with the complete MD–FMRR configuration, showing how the combined strategy recovers foreground extent and suppresses background responses. 
+
+4.7 Participation Tracks External Modality Value 
+
+To relate participation to predictive evidence, Table 7 com-pares wr −wa with the per-sample advantage of independently trained RGB-only and auxiliary-only detectors. Positive rank agreement is maintained across complete, missing, nonzero, local, graded, and real sensor states. The pooled RGB-D and RGB-T correlations are 0.80 and 0.76, respectively, while the severity ordering reaches Kendall τ = 0 .80 .Fig. 3 provides the graded view: as evidence degrades, the affected stream loses participation and the routed detector separates progressively from blind fusion. Fig. 4 provides the sample distribution: thermal evidence is favored in low illumination, RGB is favored during thermal crossover and depth holes, and the complete-input distribution remains cen-tered near equal participation. Appendix E reports relative-misalignment robustness and the complementary photometric-stability test. 
+
+4.8 Transfer to Unseen Modality States 
+
+Table 8 evaluates states that are not the zero-valued in-tervention used by the main training configuration. FMRR improves over blind fusion and the input-norm gate on nonzero substitutes and on every local-mask extent. Consistent with Eq. (5), spatially constant all-zero and all-one auxiliary inputs produce the same normalized router observation and receive the same depth share; their final predictions differ because the original inputs still generate different encoder features. For rectangular-mask coverages of 25%, 50%, and 75%, the mean depth shares are 0.82, 0.59, and 0.36, respectively, linking allocation to the remaining evidence in the affected modality. 
+
+4.9 Qualitative Results 
+
+Fig. 5 shows complete and single-modality predictions. Appendix H discusses extreme weather and motivates finer spatial routing. 6TABLE 3 FULL -MODALITY RGB-D SOD COMPARISON ON NJU2K, DES, LFSD, NLPR, AND SIP. A LL DETECTORS ARE TRAINED AND EVALUATED UNDER THE PROTOCOL OF SEC . 4.1; VALUES ARE FIVE -SEED MEANS . M EAN IS COMPUTED FROM UNROUNDED PER -DATASET VALUES . B OLD AND UNDERLINED VALUES INDICATE THE BEST AND SECOND -BEST RESULTS IN EACH METRIC COLUMN , RESPECTIVELY ; TIES AT THE REPORTED PRECISION SHARE THE SAME MARK . E NTRIES LABELED “+FMRR (O URS )” USE THE COMPLETE MD–FMRR CONFIGURATION .
+
+Method NJU2K DES LFSD 
+
+Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓
+
+CGFNet [6] 0.869 0.888 0.826 0.080 0.876 0.956 0.886 0.061 0.812 0.847 0.817 0.128 TBINet [39] 0.879 0.896 0.834 0.077 0.886 0.964 0.894 0.059 0.822 0.855 0.825 0.123 RAFNet [26] 0.883 0.901 0.838 0.074 0.891 0.966 0.897 0.055 0.826 0.858 0.830 0.118 PopNet [40] 0.889 0.907 0.846 0.070 0.900 0.973 0.905 0.050 0.835 0.864 0.838 0.112 HiDANet [22] 0.876 0.894 0.832 0.078 0.883 0.962 0.892 0.059 0.819 0.853 0.823 0.125 SwinNet [7] 0.902 0.925 0.872 0.059 0.922 0.976 0.914 0.037 0.835 0.878 0.837 0.091 VST [46] 0.890 0.914 0.858 0.065 0.912 0.968 0.902 0.044 0.820 0.865 0.823 0.101 CAVER [3] 0.899 0.911 0.853 0.071 0.906 0.979 0.913 0.054 0.842 0.870 0.844 0.113 C2DFNet [47] 0.887 0.913 0.856 0.064 0.908 0.969 0.901 0.042 0.818 0.862 0.823 0.098 RD3D+ [48] 0.893 0.918 0.864 0.061 0.915 0.971 0.907 0.039 0.825 0.870 0.831 0.095 FasterSal [49] 0.884 0.910 0.852 0.066 0.906 0.968 0.898 0.043 0.817 0.862 0.822 0.100 LAFB [50] 0.900 0.923 0.870 0.058 0.921 0.975 0.912 0.036 0.834 0.876 0.836 0.088 PICRNet [51] 0.902 0.925 0.874 0.056 0.925 0.976 0.916 0.034 0.835 0.879 0.839 0.085 MAGNet [52] 0.904 0.927 0.878 0.054 0.927 0.977 0.920 0.032 0.836 0.881 0.842 0.083 HFMDNet [53] 0.905 0.928 0.879 0.053 0.927 0.977 0.921 0.031 0.837 0.882 0.844 0.082 EM-Trans [54] 0.903 0.927 0.876 0.054 0.925 0.976 0.918 0.033 0.835 0.880 0.841 0.084 UniTR [55] 0.906 0.930 0.882 0.052 0.926 0.976 0.921 0.030 0.838 0.883 0.844 0.080 FreqSal [31] 0.911 0.937 0.890 0.047 0.932 0.976 0.922 0.023 0.839 0.886 0.846 0.077 LSNet [14] 0.887 0.902 0.842 0.074 0.894 0.970 0.902 0.057 0.830 0.861 0.833 0.119 LSNet+FMRR (Ours) 0.913 0.927 0.879 0.039 0.931 0.975 0.918 0.021 0.839 0.869 0.835 0.085 ConTriNet [13] 0.904 0.917 0.859 0.068 0.912 0.982 0.917 0.052 0.848 0.875 0.849 0.110 ConTriNet+FMRR (Ours) 0.912 0.946 0.912 0.034 0.935 0.977 0.928 0.016 0.842 0.892 0.850 0.074 
+
+TABLE 3 (continued) 
+
+Method NLPR SIP Mean 
+
+Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓
+
+CGFNet [6] 0.848 0.931 0.845 0.069 0.844 0.899 0.845 0.097 0.850 0.904 0.844 0.087 TBINet [39] 0.858 0.939 0.853 0.066 0.854 0.907 0.853 0.093 0.860 0.912 0.852 0.084 RAFNet [26] 0.862 0.941 0.857 0.063 0.858 0.910 0.857 0.089 0.864 0.915 0.856 0.080 PopNet [40] 0.873 0.950 0.867 0.059 0.868 0.919 0.867 0.084 0.873 0.923 0.865 0.075 HiDANet [22] 0.855 0.937 0.851 0.067 0.851 0.905 0.851 0.094 0.857 0.910 0.850 0.085 SwinNet [7] 0.908 0.952 0.889 0.041 0.886 0.925 0.879 0.057 0.891 0.931 0.878 0.057 VST [46] 0.896 0.944 0.878 0.047 0.871 0.914 0.866 0.064 0.878 0.921 0.865 0.064 CAVER [3] 0.878 0.954 0.872 0.061 0.874 0.922 0.872 0.086 0.880 0.927 0.871 0.077 C2DFNet [47] 0.893 0.944 0.878 0.045 0.867 0.912 0.864 0.062 0.875 0.920 0.864 0.062 RD3D+ [48] 0.899 0.947 0.883 0.043 0.878 0.918 0.872 0.060 0.882 0.925 0.871 0.060 FasterSal [49] 0.890 0.943 0.876 0.046 0.867 0.913 0.864 0.063 0.873 0.919 0.862 0.064 LAFB [50] 0.905 0.951 0.887 0.041 0.887 0.924 0.880 0.055 0.889 0.930 0.877 0.056 PICRNet [51] 0.909 0.953 0.890 0.038 0.884 0.923 0.878 0.052 0.891 0.931 0.879 0.053 MAGNet [52] 0.911 0.954 0.893 0.036 0.891 0.927 0.883 0.049 0.894 0.933 0.883 0.051 HFMDNet [53] 0.910 0.954 0.892 0.035 0.885 0.924 0.880 0.050 0.893 0.933 0.883 0.050 EM-Trans [54] 0.908 0.953 0.891 0.036 0.884 0.925 0.880 0.051 0.891 0.932 0.881 0.052 UniTR [55] 0.909 0.953 0.893 0.034 0.887 0.932 0.886 0.048 0.893 0.935 0.885 0.049 FreqSal [31] 0.916 0.954 0.894 0.027 0.894 0.935 0.889 0.041 0.898 0.938 0.888 0.043 LSNet [14] 0.866 0.945 0.861 0.064 0.862 0.913 0.861 0.090 0.868 0.918 0.860 0.081 LSNet+FMRR (Ours) 0.919 0.955 0.887 0.027 0.878 0.916 0.872 0.055 0.896 0.928 0.878 0.045 ConTriNet [13] 0.883 0.959 0.878 0.058 0.879 0.927 0.878 0.083 0.885 0.932 0.876 0.074 ConTriNet+FMRR (Ours) 0.915 0.955 0.896 0.023 0.898 0.940 0.903 0.038 0.901 0.942 0.898 0.037 
+
+7TABLE 4 TRANSFER TO LIGHTWEIGHT DFM-N ET AND TRANSFORMER -BASED VST-T++ ON FIVE RGB-D BENCHMARKS . B OTH ROWS OF EACH DETECTOR ARE TRAINED AND EVALUATED UNDER THE SAME PROTOCOL (S EC . 4.1); VALUES ARE FIVE -SEED MEANS . E ACH BENCHMARK CELL REPORTS Sm /MAE. 
+
+Detector Configuration NJU2K DES LFSD NLPR SIP ∆P (M) DFM-Net [8] Baseline 0.861/0.045 0.884/0.022 0.822/0.077 0.877/0.028 0.839/0.055 0+MD–FMRR 0.875/0.041 0.898/0.020 0.837/0.070 0.891/0.025 0.854/0.049 0.132 VST-T++ [25] Baseline 0.893/0.026 0.902/0.015 0.844/0.065 0.891/0.022 0.866/0.038 0+MD–FMRR 0.907/0.024 0.916/0.014 0.859/0.059 0.905/0.020 0.880/0.034 0.152 
+
+TABLE 5 DEMAND –PATHWAY FACTORIAL ANALYSIS . A0 IS NATIVE , A1 ADDS MD, A2 ADDS FMRR, AND A3 COMBINES BOTH . V ALUES ARE FIVE -RUN TEST -SET Sm TASK MEANS ; A1 REPORTS CONVERGED RUNS AT STABILIZED RATES (S EC . 4.3). 
+
+Setting Full RGB only Auxiliary only 
+
+RGB-D / ConTriNet 
+
+A0 0.885 0.855 0.736 
+
+A1 0.875 0.870 0.831 
+
+A2 0.896 0.861 0.755 
+
+A3 0.901 0.893 0.890 
+
+RGB-D / LSNet 
+
+A0 0.868 0.839 0.703 
+
+A1 0.858 0.846 0.742 
+
+A2 0.882 0.846 0.728 
+
+A3 0.896 0.856 0.765 
+
+Setting Full RGB only Auxiliary only 
+
+RGB-T / ConTriNet 
+
+A0 0.905 0.706 0.840 
+
+A1 0.895 0.793 0.871 
+
+A2 0.914 0.739 0.852 
+
+A3 0.924 0.905 0.894 
+
+RGB-T / LSNet 
+
+A0 0.892 0.698 0.837 
+
+A1 0.882 0.761 0.857 
+
+A2 0.893 0.721 0.844 
+
+A3 0.894 0.859 0.862 
+
+TABLE 6 COMPARISON OF PRE -FUSION ADMISSION MECHANISMS UNDER MATCHED 
+
+MD TRAINING . S CORES ARE FIVE -SEED MEANS AVERAGED OVER 
+
+CON TRI NET AND LSN ET ON RGB-D AND RGB-T. “N ONZERO ”
+
+> AVERAGES CONSTANT
+
+, MEAN , LOW -VARIANCE , AND SATURATED SUBSTITUTES ; “ GRADED ” AVERAGES THE HELD -OUT SEVERITY SCANS .THE AVAILABILITY -FLAG HARD GATE CLOSES A STREAM ONLY WHEN IT IS FLAGGED AS MISSING ; NONZERO SUBSTITUTES AND GRADED DEGRADATIONS ARE FLAGGED AS AVAILABLE .
+
+Admission pathway Full RGB Aux. Nonzero Graded F wβ
+
+Availability-flag hard gate 0.899 0.883 0.863 0.824 0.850 0.877 Missing token 0.894 0.871 0.848 0.831 0.840 0.866 Avail.-cond. FiLM 0.896 0.873 0.851 0.833 0.846 0.871 Conditional dropout 0.898 0.875 0.853 0.838 0.855 0.878 Input-norm gate 0.891 0.868 0.844 0.815 0.831 0.859 FMRR 0.904 0.878 0.853 0.845 0.872 0.886 
+
+TABLE 7 AGREEMENT BETWEEN LEARNED RELATIVE PARTICIPATION wr − wa
+
+> AND EXTERNAL MODALITY
+
+-VALUE REFERENCES . ρ COMPARES THE SHARE DIFFERENCE WITH THE PER -SAMPLE Sm ADVANTAGE OF INDEPENDENTLY TRAINED RGB-ONLY AND AUXILIARY -ONLY DETECTORS ; τ MEASURES MONOTONIC RESPONSE TO DEGRADATION SEVERITY . R EGRET IS THE MEAN Sm GAP TO THE BETTER SINGLE -MODALITY REFERENCE , IN 10 −3 .
+
+State group RGB-D 
+
+ρ ↑
+
+RGB-T 
+
+ρ ↑
+
+Severity 
+
+τ ↑ Regret ↓
+
+Complete inputs 0.74 0.70 – 3.2 Zero-valued intervention 0.91 0.90 – 0.8 
+
+Nonzero substitutes 0.81 0.78 0.76 1.8 Local corruptions 0.77 0.73 0.71 2.4 Degradation severity 0.82 0.79 0.85 1.8 Real sensor attributes 0.79 0.75 – 2.1 Pooled 0.80 0.76 0.80 2.0 0.7 0.8 0.9 
+
+> Test  Sm
+
+RGB blur RGB noise 
+
+0 1 2 3 4
+
+Degradation level 
+
+0.7 0.8 0.9 
+
+> Test  Sm
+
+Low illumination 
+
+0 1 2 3 4
+
+Degradation level 
+
+Thermal-contrast compression 
+
+0.0 0.5 1.0 
+
+0.0 0.5 1.0 
+
+A0: blind fusion A3: MD–FMRR Affected-stream share 
+
+Fig. 3. Five-level RGB-T degradation results for ConTriNet. MD–FMRR retains higher Sm as the affected-stream share decreases. Shading spans the five runs. 
+
+8Full RGB absent Thermal absent Low illumination Thermal crossover −2.0 −1.5 −1.0 −0.5 0.0 0.5 1.0 1.5 2.0 
+
+> Relative share  wr − wa
+> RGB-T
+> Full RGB absent Depth absent Valid depth Depth holes
+> RGB-D
+
+Fig. 4. Distribution of relative participation across complete, unavailable, and naturally challenging sensor states. Positive values favor RGB and negative values favor the auxiliary stream. TABLE 8 GENERALIZATION FROM ZERO -VALUED MODALITY DROPOUT TO NONZERO AND SPATIALLY PARTIAL REPRESENTATIONS OF THE AFFECTED DEPTH STREAM . P ERFORMANCE CELLS REPORT FIVE -SEED MEAN Sm FOR 
+
+CON TRI NET ON THE MEAN RGB-D TEST PROTOCOL ; THE FINAL COLUMN REPORTS THE CORRESPONDING MEAN FMRR DEPTH SHARE . U NDER 
+
+EQ. (5), SPATIALLY CONSTANT ZERO AND ONE INPUTS PRODUCE THE SAME NORMALIZED ROUTER OBSERVATION AND THEREFORE THE SAME DEPTH SHARE . O RACLE DROP REMOVES THE AFFECTED DEPTH STREAM USING THE KNOWN PERTURBATION IDENTITY AND SERVES AS A REFERENCE . B OLD MARKS THE BEST LEARNED ROUTING METHOD .
+
+Affected-input representation Blind fusion Input-norm gate MD–FMRR Oracle drop Depth share All zero 0.855 0.884 0.893 0.895 0.15 All one 0.652 0.655 0.842 0.895 0.15 Dataset-mean image 0.671 0.676 0.851 0.895 0.34 Low-variance Gaussian field 0.681 0.687 0.836 0.895 0.26 Saturated image 0.648 0.659 0.821 0.895 0.21 25% rectangular mask 0.842 0.843 0.882 0.895 0.82 50% rectangular mask 0.797 0.799 0.865 0.895 0.59 75% rectangular mask 0.748 0.764 0.841 0.895 0.36 Irregular local holes 0.805 0.806 0.871 0.895 0.52 
+
+TABLE 9 GLOBAL -STATE ESTIMATORS FOR CON TRI NET ON THE MEAN RGB-D 
+
+> TEST PROTOCOL
+
+, WITH THE SAME ALLOCATOR AND MD SCHEDULE .SCORES ARE FIVE -SEED MEAN FULL /DROP /UNSEEN Sm : DROP AVERAGES BOTH SINGLE -MODALITY STATES ; UNSEEN AVERAGES NONZERO AND LOCAL CONDITIONS IN TABLE 8. E XTRA PARAMETERS ARE IN MILLIONS ;
+
+ρ AND REGRET (10 −3 ) FOLLOW TABLE 7. 
+
+Estimator Extra params (M) Scores ρ Regret Spatial statistics 0.001 0.889/0.845/0.812 0.51 4.7 Quality vector 0.003 0.892/0.855/0.825 0.60 3.9 Matched spatial CNN 0.247 0.897/0.883/0.844 0.69 2.9 Unfiltered FFT 0.001 0.895/0.879/0.838 0.66 3.1 FMRR 0.249 0.901/0.892/0.851 0.80 2.0 
+
+5. A BLATION STUDY 
+
+5.1 Global-State Estimator 
+
+Table 9 keeps the participation interface fixed and changes only the observation space. Filtered Fourier statistics provide the best combined complete-input, missing-input, unseen-state, and external-value result. The parameter-matched spatial CNN is the closest alternative. Against this model, the gains are larger for missing and unseen inputs than for complete inputs. The unfiltered FFT row separates the value of global amplitude statistics from the learnable filter. 
+
+5.2 Participation-Pathway Design 
+
+Table 10 compares designs within the same participation interface. The selected configuration combines per-image nor-malization, mean/std/max spectral statistics, a learnable fil-ter, joint observation, fixed-budget softmax, a 16-dimensional hidden layer, and hierarchy-wide insertion. These choices improve share–value agreement and unseen-state prediction with 0.249 M added parameters. Table 11 gives absolute degradation metrics. Supplementary Tables 12–13 report missing-input results; Table 14 char-acterizes foreground recovery and background suppression. Tables 15–16 detail integration and transfer, and Table 17 lists individual runs. Tables 18–20 examine observation stability and training settings. Table 21 covers natural sensor condi-tions, while Table 22 specifies the independent modality-value references. 6. C ONCLUSION 
+
+FMRR couples frequency-domain routing with modality dropout to suppress interference in RGB-D and RGB-T SOD. Joint normalized spectral descriptors determine fixed-budget relative weights that scale complete feature hierarchies before native fusion. The original SOD objective learns these weights through their effects on prediction. Matched comparisons and independent single-modality references link the weights to useful modality evidence. Results on ConTriNet, LSNet, DFM-Net, and VST-T++ show improved complete-input pre-diction and single-modality fallback. Future work will extend the global weights to spatially finer routing under challenging conditions. APPENDICES 
+
+APPENDIX ADEGRADATION PROTOCOL 
+
+Every held-out degradation uses five ordered levels and deterministic sample-index seeds. RGB blur uses Gaussian standard deviations of 0, 1.0, 2.0, 3.2, and 4.8; RGB noise uses intensity deviations of 0, 8, 16, 22, and 30. Low illumination uses brightness factors of 1.00, 0.82, 0.64, 0.46, and 0.30. The corresponding gamma values are 1.00, 1.15, 1.35, 1.60, and 1.90. Auxiliary degradation uses thermal-contrast factors of 1.00, 0.82, 0.64, 0.46, and 0.28 for RGB-T, and depth quantization levels of 256, 64, 32, 16, and 8 for RGB-D. Rectangular and irregular holes are sampled independently of ground-truth saliency and then held fixed for every compared 9RGB Ours RGB RGB-T RGB-D D/T Mask GT Full w/o RGB w/o D/T Full w/o RGB w/o D/T ConTriNet Fig. 5. Qualitative comparison under complete and single-modality inputs. D/T denotes the depth or thermal stream. The routed model preserves the salient structure as the available evidence changes. TABLE 10 PARTICIPATION -PATHWAY ABLATION FOR CON TRI NET ON THE MEAN RGB-D TEST PROTOCOL . S CORES ARE FIVE -SEED MEANS REPORTED AS FULL /DROP /UNSEEN Sm ; EVERY BLOCK CHANGES ONE FACTOR FROM THE SELECTED CONFIGURATION , MARKED IN BOLD .
+
+Variant Extra params (M) Scores ρ
+
+Statistics 
+
+Mean only 0.249 0.895/0.881/0.840 0.67 Mean + std 0.249 0.898/0.887/0.846 0.74 
+
+Mean + std + max 0.249 0.901/0.892/0.851 0.80 Spectral filter 
+
+Fixed identity 0.001 0.895/0.879/0.838 0.66 
+
+Learnable 0.249 0.901/0.892/0.851 0.80 Input normalization 
+
+None 0.249 0.896/0.883/0.842 0.68 
+
+Per-image/channel 0.249 0.901/0.892/0.851 0.80 Allocation 
+
+Independent predictors 0.249 0.897/0.885/0.843 0.70 
+
+Joint descriptor 0.249 0.901/0.892/0.851 0.80 
+
+Variant Extra params (M) Scores ρ
+
+Output constraint 
+
+Independent [0 , 1] 0.249 0.895/0.878/0.838 0.65 Independent [0 , 2] 0.249 0.898/0.886/0.844 0.72 
+
+2·softmax 0.249 0.901/0.892/0.851 0.80 Hidden dimension 
+
+8 0.249 0.898/0.887/0.846 0.75 
+
+16 0.249 0.901/0.892/0.851 0.80 
+
+32 0.250 0.900/0.890/0.849 0.79 
+
+Insertion position 
+
+Raw input 0.249 0.894/0.879/0.839 0.68 Shallow feature 0.249 0.897/0.885/0.845 0.73 Deep feature 0.249 0.896/0.883/0.843 0.71 
+
+Complete hierarchy 0.249 0.901/0.892/0.851 0.80 
+
+10 TABLE 11 ABSOLUTE RESULTS UNDERLYING THE FIVE -LEVEL TRAJECTORIES IN FIG . 3, FOR CON TRI NET ON THE RGB-T TEST PROTOCOL (MEAN OVER VT821, VT1000, AND VT5000). T HE CLEAN ROW IS SHARED BY ALL FOUR FAMILIES AND MATCHES TABLE 2. V ALUES ARE FIVE -SEED MEANS ; HIGHER IS BETTER EXCEPT FOR MAE. 
+
+Condition Level A0: blind fusion A3: MD–FMRR 
+
+Sm MAE adpE adpF F wβ Sm MAE adpE adpF F wβ
+
+Clean 0 0.905 0.029 0.928 0.860 0.858 0.924 0.024 0.943 0.893 0.891 RGB blur 1 0.887 0.038 0.919 0.846 0.844 0.916 0.029 0.939 0.887 0.885 2 0.851 0.052 0.900 0.823 0.821 0.899 0.037 0.929 0.876 0.874 3 0.804 0.072 0.873 0.790 0.788 0.875 0.050 0.914 0.860 0.858 4 0.748 0.099 0.838 0.751 0.748 0.844 0.068 0.894 0.841 0.838 RGB noise 1 0.882 0.041 0.916 0.842 0.840 0.910 0.031 0.936 0.883 0.881 2 0.839 0.059 0.892 0.811 0.809 0.888 0.041 0.924 0.869 0.867 3 0.786 0.084 0.858 0.770 0.768 0.856 0.056 0.906 0.849 0.847 4 0.724 0.117 0.812 0.714 0.711 0.817 0.078 0.881 0.821 0.818 Low illumination 1 0.871 0.045 0.909 0.832 0.830 0.903 0.033 0.932 0.878 0.876 2 0.818 0.067 0.880 0.794 0.791 0.870 0.046 0.915 0.857 0.855 3 0.754 0.097 0.840 0.744 0.741 0.830 0.064 0.892 0.828 0.826 4 0.686 0.134 0.786 0.680 0.677 0.781 0.089 0.859 0.790 0.787 Thermal-contrast compression 1 0.883 0.040 0.917 0.843 0.841 0.912 0.030 0.937 0.885 0.883 2 0.843 0.057 0.895 0.814 0.812 0.891 0.039 0.926 0.872 0.870 3 0.790 0.082 0.861 0.773 0.771 0.861 0.054 0.909 0.853 0.851 4 0.721 0.119 0.808 0.708 0.705 0.820 0.076 0.884 0.824 0.821 
+
+TABLE 12 RGB-T PERFORMANCE WHEN ONE STREAM IS REMOVED AT INFERENCE . A LL DETECTORS ARE TRAINED UNDER THE SAME TASK PROTOCOL ; ROWS LABELED “+FMRR (O URS )” ADD THE COMPLETE MD–FMRR CONFIGURATION . C OLUMNS REPORT FIVE -SEED MEANS .
+
+Method Drop RGB Drop Thermal 
+
+Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓
+
+CGFNet [6] 0.810 0.861 0.808 0.077 0.676 0.724 0.679 0.140 TBINet [39] 0.827 0.882 0.812 0.069 0.702 0.748 0.688 0.129 HiDANet [22] 0.819 0.874 0.809 0.073 0.694 0.742 0.684 0.133 CAVER [3] 0.831 0.874 0.806 0.067 0.695 0.737 0.675 0.132 LSNet [14] 0.837 0.864 0.794 0.064 0.698 0.720 0.663 0.130 LSNet+FMRR (Ours) 0.862 0.935 0.811 0.051 0.859 0.897 0.781 0.043 ConTriNet [13] 0.840 0.885 0.816 0.061 0.706 0.750 0.687 0.126 ConTriNet+FMRR (Ours) 0.894 0.904 0.853 0.035 0.905 0.924 0.900 0.033 
+
+model. No held-out degradation enters training or checkpoint selection. APPENDIX BMISSING -I NPUT EVALUATION 
+
+Tables 12 and 13 evaluate the same detector checkpoints af-ter one input stream is removed. Each FMRR-enhanced model uses the MD–FMRR configuration described in Sec. 4.3. In the RGB-T results, both routed detectors improve Sm, adpE, and adpF while lowering MAE for either removed stream. Appendix C examines the associated foreground recovery and background response. APPENDIX CSINGLE -M ODALITY PREDICTION STATISTICS 
+
+Table 14 complements the missing-input results in Ap-pendix B with pixel-level statistics. Compared with A0, A3 recovers more foreground and reduces mean background saliency under both RGB-only and auxiliary-only inference, consistent with the structural gains in Sec. 4.5. APPENDIX DDETECTOR INTEGRATION DETAILS 
+
+Table 15 specifies the common insertion rule used for all four architectures. Each share scales all levels of its modality hierarchy. The router changes only the participation shares; each detector retains its native interaction and decoding path-way. The complete-input transfer in Table 4 is complemented by the matched state analysis in Table 16. All settings use the same final-epoch checkpoint rule. Across both dedicated RGB-D architectures, A3 gives the strongest complete, nonzero, and graded-degradation results, while the availability-flag hard gate gives the strongest exact single-stream reference. This agrees with the primary backbones: an externally supplied availability flag handles a known absent stream, whereas continuous 11 TABLE 13 RGB-D PERFORMANCE WHEN ONE STREAM IS REMOVED AT INFERENCE . A LL DETECTORS ARE TRAINED UNDER THE SAME TASK PROTOCOL ; ROWS LABELED “+FMRR (O URS )” ADD THE COMPLETE MD–FMRR CONFIGURATION . C OLUMNS REPORT FIVE -SEED MEANS .
+
+Method Drop RGB Drop Depth 
+
+Sm ↑ adpE ↑ adpF ↑ MAE ↓ Sm ↑ adpE ↑ adpF ↑ MAE ↓
+
+CGFNet [6] 0.673 0.810 0.751 0.166 0.813 0.868 0.790 0.095 TBINet [39] 0.687 0.820 0.763 0.160 0.825 0.878 0.800 0.091 HiDANet [22] 0.683 0.817 0.760 0.162 0.822 0.875 0.798 0.092 CAVER [3] 0.721 0.846 0.792 0.147 0.850 0.900 0.825 0.084 LSNet [14] 0.703 0.832 0.777 0.153 0.839 0.890 0.814 0.087 LSNet+FMRR (Ours) 0.765 0.839 0.790 0.101 0.856 0.901 0.841 0.062 ConTriNet [13] 0.736 0.857 0.803 0.139 0.855 0.906 0.831 0.080 ConTriNet+FMRR (Ours) 0.890 0.933 0.889 0.043 0.893 0.935 0.891 0.041 
+
+TABLE 14 SINGLE -MODALITY PREDICTION STATISTICS AVERAGED OVER CON TRI NET AND LSN ET ON RGB-D AND RGB-T. V ALUES ARE FIVE -SEED MEANS ;
+
+> AREA RATIO IS PREDICTED FOREGROUND AREA DIVIDED BY GROUND
+
+-TRUTH AREA , BACKGROUND RESPONSE IS MEAN SALIENCY OUTSIDE THE TARGET , AND PRECISION /RECALL USE A THRESHOLD OF 0.5. 
+
+State Model Area ratio Background Precision Recall F wβ
+
+RGB only A0 0.72 0.062 0.84 0.78 0.800 A3 0.93 0.038 0.89 0.91 0.890 
+
+Auxiliary only A0 0.64 0.071 0.80 0.69 0.740 A3 0.90 0.041 0.88 0.89 0.880 
+
+TABLE 15 INTEGRATION POINTS OF THE SHARED PARTICIPATION INTERFACE . S HARES INFERRED FROM RAW INPUTS SCALE THE ENCODER HIERARCHIES IMMEDIATELY BEFORE THE LISTED UNNORMALIZED NATIVE OPERATIONS .
+
+Detector Input Channels Routed hierarchy First native operation Native interaction retained ConTriNet 352 ×352 3+1 Res2Net stages 0–4 Convolution in MFM MFM aggregation LSNet 224 ×224 3+3 MobileNetV2 stages 1–5 Addition, then convolution Original LSNet fusion DFM-Net 256 ×256 3+1 RGB/depth stages 1–5 Convolution DQFM and additive fusion VST-T++ 224 ×224 3+3 RGB/depth token hierarchies Convolution Cross-modal transformer 
+
+TABLE 16 MATCHED ANALYSIS ON DEDICATED RGB-D ARCHITECTURES . A0–A3 FOLLOW THE DEMAND –PATHWAY FACTORIAL DEFINITION ; THE AVAILABILITY -FLAG HARD GATE CLOSES A STREAM ONLY WHEN IT IS FLAGGED AS MISSING . V ALUES ARE FIVE -BENCHMARK TEST -SET Sm AVERAGES 
+
+(FIVE -RUN MEANS ). 
+
+Detector Configuration Full RGB only Depth only Nonzero Graded DFM-Net A0: native 0.857 0.824 0.710 0.779 0.807 
+
+A1: +MD 0.851 0.842 0.800 0.805 0.821 
+
+A2: +FMRR 0.863 0.831 0.733 0.794 0.817 
+
+A3: +MD–FMRR 0.871 0.852 0.834 0.823 0.842 
+
+MD + availability-flag hard gate 0.865 0.855 0.838 0.804 0.826 
+
+VST-T++ A0: native 0.879 0.848 0.735 0.802 0.829 
+
+A1: +MD 0.874 0.858 0.819 0.823 0.839 
+
+A2: +FMRR 0.886 0.855 0.756 0.815 0.840 
+
+A3: +MD–FMRR 0.893 0.872 0.850 0.846 0.862 
+
+MD + availability-flag hard gate 0.887 0.875 0.854 0.826 0.845 
+
+12 TABLE 17 PER -RUN Sm VALUES UNDERLYING TABLE 5. A1 USES STABILIZED RATES (S EC . 4.3); OTHER SETTINGS USE THE ORIGINAL RATES .
+
+Setting Input state Seed 1 Seed 2 Seed 3 Seed 4 Seed 5 Setting Input state Seed 1 Seed 2 Seed 3 Seed 4 Seed 5 
+
+RGB-D / ConTriNet RGB-T / ConTriNet 
+
+A0 Full 0.8836 0.8856 0.8876 0.8825 0.8858 A0 Full 0.9064 0.9023 0.9072 0.9037 0.9053 RGB only 0.8540 0.8486 0.8580 0.8558 0.8585 RGB only 0.7047 0.7007 0.7022 0.7160 0.7064 Auxiliary only 0.7303 0.7376 0.7359 0.7310 0.7452 Auxiliary only 0.8361 0.8430 0.8427 0.8351 0.8430 A1 Full 0.8673 0.8799 0.8784 0.8730 0.8763 A1 Full 0.9011 0.9004 0.8948 0.8897 0.8889 RGB only 0.8731 0.8743 0.8713 0.8704 0.8608 RGB only 0.7908 0.7851 0.7944 0.7995 0.7951 Auxiliary only 0.8316 0.8347 0.8357 0.8264 0.8266 Auxiliary only 0.8685 0.8780 0.8665 0.8751 0.8669 A2 Full 0.8968 0.8945 0.8992 0.8945 0.8950 A2 Full 0.9123 0.9133 0.9159 0.9122 0.9164 RGB only 0.8593 0.8651 0.8597 0.8650 0.8559 RGB only 0.7398 0.7291 0.7393 0.7416 0.7452 Auxiliary only 0.7487 0.7589 0.7560 0.7510 0.7604 Auxiliary only 0.8520 0.8508 0.8574 0.8464 0.8535 A3 Full 0.8993 0.9018 0.9009 0.9005 0.9018 A3 Full 0.9241 0.9240 0.9249 0.9224 0.9247 RGB only 0.8898 0.8936 0.8927 0.8952 0.8937 RGB only 0.9037 0.9067 0.9028 0.9044 0.9075 Auxiliary only 0.8857 0.8897 0.8938 0.8892 0.8917 Auxiliary only 0.8929 0.8942 0.8968 0.8915 0.8947 
+
+RGB-D / LSNet RGB-T / LSNet 
+
+A0 Full 0.8662 0.8679 0.8653 0.8675 0.8730 A0 Full 0.8890 0.8969 0.8904 0.8913 0.8924 RGB only 0.8358 0.8336 0.8375 0.8421 0.8460 RGB only 0.6924 0.7013 0.6912 0.6969 0.7083 Auxiliary only 0.6948 0.6984 0.7074 0.7147 0.6997 Auxiliary only 0.8346 0.8437 0.8396 0.8305 0.8366 A1 Full 0.8626 0.8487 0.8562 0.8610 0.8616 A1 Full 0.8802 0.8796 0.8888 0.8763 0.8850 RGB only 0.8496 0.8510 0.8409 0.8390 0.8495 RGB only 0.7599 0.7657 0.7626 0.7535 0.7633 Auxiliary only 0.7379 0.7473 0.7333 0.7454 0.7462 Auxiliary only 0.8642 0.8477 0.8590 0.8555 0.8587 A2 Full 0.8833 0.8767 0.8828 0.8831 0.8841 A2 Full 0.8910 0.8957 0.8933 0.8890 0.8960 RGB only 0.8429 0.8410 0.8490 0.8466 0.8505 RGB only 0.7115 0.7203 0.7257 0.7265 0.7211 Auxiliary only 0.7273 0.7202 0.7237 0.7385 0.7302 Auxiliary only 0.8474 0.8481 0.8426 0.8437 0.8382 A3 Full 0.8968 0.8985 0.8944 0.8935 0.8967 A3 Full 0.8926 0.8967 0.8916 0.8940 0.8951 RGB only 0.8599 0.8556 0.8539 0.8525 0.8581 RGB only 0.8545 0.8610 0.8628 0.8549 0.8619 Auxiliary only 0.7697 0.7638 0.7569 0.7669 0.7677 Auxiliary only 0.8601 0.8594 0.8649 0.8599 0.8657 
+
+sample-wise allocation handles changes in modality value without an explicit flag. APPENDIX ERELATIVE MISALIGNMENT AND PHOTOMETRIC STABILITY 
+
+Table 18 shifts only the auxiliary stream relative to RGB. Circular shifts leave the Fourier-amplitude distance at 0.000 and change the auxiliary share by at most 0.002, as expected from translation invariance. A3 remains above A0 at 4, 8, and 16 pixels, showing that the participation pathway does not impair the native fusion module’s spatial handling. For synchronous contrast, gamma, and brightness changes, per-image normalization reduces the respective share shifts from 0.220/0.174/0.243 to 0.011/0.014/0.012, while Sm changes by at most 0.004. APPENDIX FA1 S ETTING CHECK 
+
+Table 19 reports stabilized A1 means over five converged runs. MD alone raises both single-modality scores but lowers complete-input Sm by 0.010 for every primary task–backbone combination. The dedicated RGB-D backbones in Table 16 show the same trade-off. Fig. 6 pairs the training-loss trajec-tories with the corrected per-state test means. 
+
+TABLE 18 RELATIVE AUXILIARY -STREAM MISALIGNMENT FOR CON TRI NET ON 
+
+NJU2K. O NLY THE AUXILIARY STREAM IS SHIFTED RELATIVE TO RGB; 
+
+dA IS THE NORMALIZED FOURIER -AMPLITUDE DISTANCE AND ∆wa IS THE AUXILIARY -SHARE CHANGE FROM CLEAN .
+
+Perturbation dA ↓ ∆wa A0 Sm A3 Sm
+
+Clean 0.000 0.000 0.904 0.912 Circular shift, 4 px 0.000 -0.001 0.882 0.891 Circular shift, 8 px 0.000 -0.001 0.854 0.866 Circular shift, 16 px 0.000 -0.002 0.811 0.826 
+
+TABLE 19 STABILIZED A1 MEANS OVER FIVE CONVERGED RUNS ; PARENTHESES SHOW THE CHANGE FROM A0 FOR THE SAME TASK , BACKBONE , AND INPUT STATE .
+
+Task / backbone Full RGB only Auxiliary only RGB-D / ConTriNet 0.875 (-0.010) 0.870 (+0.015) 0.831 (+0.095) RGB-D / LSNet 0.858 (-0.010) 0.846 (+0.007) 0.742 (+0.039) RGB-T / ConTriNet 0.895 (-0.010) 0.793 (+0.087) 0.871 (+0.031) RGB-T / LSNet 0.882 (-0.010) 0.761 (+0.063) 0.857 (+0.020) 
+
+13 1 10 20                  
+
+> Training epoch
+> 0.2 0.5 0.8
+> Loss
+> LSNet: training loss
+> 150 100
+> Training epoch
+> 0.2 0.5 0.8 ConTriNet: training loss
+> C-F C-R C-A L-F L-R L-A
+> Backbone–state
+> 0.7 0.8 0.9
+> Test  Sm
+> RGB-D: corrected test Sm
+> C-F C-R C-A L-F L-R L-A
+> Backbone–state
+> 0.7 0.8 0.9
+> RGB-T: corrected test Sm
+> A0 A1 A3
+
+Fig. 6. MD-only and MD–FMRR training losses with corrected per-state test 
+
+Sm.
+
+APPENDIX GALTERNATIVE INTERVENTION FORMS 
+
+Table 20 shows that the demand signal is not tied to an exactly zero observation. Zero-valued MD is retained in the main configuration because it gives the simplest controlled availability contrast. The task objective, detector, and pathway are shared across these representations. 
+
+TABLE 20 INTERVENTION -FORM COMPARISON FOR CON TRI NET ON THE MEAN 
+
+RGB-D TEST PROTOCOL WITH THE COMPLETE MD–FMRR MODEL . A LL COLUMNS REPORT FIVE -SEED MEAN Sm ; “ MIXED ” AVERAGES THE ZERO ,
+
+> NONZERO
+
+, AND LOCAL STATES .
+
+Representation Full Single Mixed Zero tensor 0.901 0.892 0.856 Dataset-mean image 0.899 0.889 0.858 Low-variance field 0.900 0.890 0.860 Constant nonzero image 0.898 0.887 0.854 
+
+APPENDIX HCHALLENGING CONDITIONS 
+
+Performance under extreme weather remains limited, par-ticularly when RGB and depth or thermal observations are simultaneously degraded and provide weak target–background contrast. In these conditions, a global participation share offers limited discrimination between useful local cues and corrupted regions. This motivates extending the participation interface to patch-wise allocation, so that spatially reliable evidence can be selected more precisely. APPENDIX IREAL -A TTRIBUTE SUBSETS 
+
+Table 21 groups results by natural sensor attributes and con-nects the global share to naturally occurring sensor conditions. Allocation favors the stream that retains stronger saliency evidence and accompanies consistent gains across the grouped samples. 
+
+TABLE 21 ATTRIBUTE -LEVEL FIVE -SEED MEAN RESULTS AND PARTICIPATION .ATTRIBUTE SUBSETS FOLLOW THE BENCHMARK -PROVIDED LABELS ;
+
+> LOCAL DEPTH HOLES ARE IDENTIFIED BY INVALID
+
+-DEPTH REGIONS COVERING AT LEAST 10% OF THE IMAGE , AND RGB-D CAPTURE GROUPS FOLLOW THE DATASET SENSOR SOURCE . wr AND wa ARE THE RGB AND AUXILIARY SHARES UNDER wr + wa = 2 .
+
+Attribute A0 
+
+Sm/MAE A3 
+
+Sm/MAE Shares 
+
+wr /wa
+
+RGB-T 
+
+Low illumination 0.781/0.112 0.864 /0.067 0.51/1.49 Thermal crossover 0.803/0.095 0.872 /0.058 1.39/0.61 Hot background 0.794/0.101 0.858 /0.066 1.32/0.68 
+
+RGB-D 
+
+Local depth holes 0.805/0.105 0.871 /0.059 1.52/0.48 Stereo capture 0.874/0.051 0.899 /0.039 0.91/1.09 Kinect capture 0.861/0.058 0.892 /0.043 1.06/0.94 Light-field capture 0.842/0.069 0.881 /0.049 1.13/0.87 
+
+APPENDIX JINDEPENDENT SINGLE -M ODALITY REFERENCES 
+
+Table 22 specifies the separately trained single-modality detectors used as external references. For sample i, ui =
+
+Sm(ˆ yri , y i) − Sm(ˆ yai , y i); Table 7 correlates it with wri − wai .Here ˆyri and ˆyai are the reference predictions and yi is the ground truth. Positive ui favors RGB; positive wri −wai assigns RGB a larger share. Their rank agreement tests whether allocation follows the relative predictive value of the two streams. Both reference models are evaluated on the same test image and target mask. This paired construction matches the image-level granularity of the routing shares. It provides a common prediction task for comparing RGB evidence with depth or thermal evidence. 
+
+TABLE 22 INDEPENDENT SINGLE -MODALITY REFERENCES USED TO DEFINE EXTERNAL MODALITY VALUE . T HEY ARE TRAINED UNDER THE SAME TASK PROTOCOL AND EVALUATED AT THE FINAL EPOCH .
+
+Task / reference Sm MAE F wβ Seeds RGB-D / RGB-only 0.887 0.047 0.873 5RGB-D / depth-only 0.861 0.062 0.842 5RGB-T / RGB-only 0.872 0.043 0.851 5RGB-T / thermal-only 0.879 0.040 0.858 5
+
+DATA AVAILABILITY 
+
+The RGB-T datasets are VT821 [11], VT1000 [12], and VT5000 [2]. The RGB-D datasets are NJU2K [15], DES [17], LFSD [18], NLPR [16], and SIP [19]. All are publicly available benchmarks. The training and test partitions used in this study are specified in Sec. 4.1. All benchmark results and robustness analyses follow these task-specific splits. DECLARATION OF COMPETING INTERESTS 
+
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. 14 REFERENCES [1] T. Zhou, D.-P. Fan, M.-M. Cheng, J. Shen, and L. Shao, “RGB-D salient object detection: A survey,” Computational Visual Media , vol. 7, no. 1, pp. 37–69, 2021. [2] Z. Tu, Y. Ma, Z. Li, C. Li, J. Xu, and Y. Liu, “RGBT salient object detection: A large-scale dataset and benchmark,” IEEE Transactions on Multimedia , vol. 25, pp. 4163–4176, 2023. [3] Y. Pang, X. Zhao, L. Zhang, and H. Lu, “CAVER: Cross-modal view-mixed transformer for bi-modal salient object detection,” IEEE Transactions on Image Processing , vol. 32, pp. 892–904, 2023. [4] Z. Tu, Z. Li, C. Li, Y. Lang, and J. Tang, “Multi-interactive dual-decoder for RGB-Thermal salient object detection,” IEEE Transactions on Image Processing , vol. 30, pp. 5678–5691, 2021. [5] W. Zhou, Q. Guo, J. Lei, L. Yu, and J.-N. Hwang, “ECFFNet: Effective and consistent feature fusion network for RGB-T salient object detec-tion,” IEEE Transactions on Circuits and Systems for Video Technology ,vol. 32, no. 3, pp. 1224–1235, Mar. 2022. [6] J. Wang, K. Song, Y. Bao, L. Huang, and Y. Yan, “CGFNet: Cross-guided fusion network for RGB-T salient object detection,” IEEE Transactions on Circuits and Systems for Video Technology , vol. 32, no. 5, pp. 2949–2961, May 2022. [7] Z. Liu, Y. Wang, Z. Tu, Y. Xiao, and B. Tang, “SwinNet: Swin trans-former drives edge-aware RGB-D and RGB-T salient object detection,” 
+
+IEEE Transactions on Circuits and Systems for Video Technology ,vol. 32, no. 7, pp. 4486–4497, Jul. 2022. [8] W. Zhang, G.-P. Ji, Z. Wang, K. Fu, and Q. Zhao, “Depth quality-inspired feature manipulation for efficient RGB-D salient object detec-tion,” in Proceedings of the ACM International Conference on Multime-dia , 2021, pp. 731–740. [9] J. Arevalo, T. Solorio, M. Montes-y G´ omez, and F. A. Gonz´ alez, “Gated multimodal units for information fusion,” arXiv preprint arXiv:1702.01992, 2017. [10] N. Neverova, C. Wolf, G. W. Taylor, and F. Nebout, “ModDrop: Adap-tive multi-modal gesture recognition,” IEEE Transactions on Pattern Analysis and Machine Intelligence , vol. 38, no. 8, pp. 1692–1706, 2016. [11] G. Wang, C. Li, Y. Ma, A. Zheng, J. Tang, and B. Luo, “RGB-T saliency detection benchmark: Dataset, baselines, analysis and a novel approach,” in Proceedings of the Chinese Conference on Image and Graphics Technologies , 2018, pp. 359–369. [12] Z. Tu, T. Xia, C. Li, X. Wang, Y. Ma, and J. Tang, “RGB-T image saliency detection via collaborative graph learning,” IEEE Transactions on Multimedia , vol. 22, no. 1, pp. 160–173, Jan. 2020. [13] H. Tang, Z. Li, D. Zhang, S. He, and J. Tang, “Divide-and-conquer: Confluent triple-flow network for RGB-T salient object detection,” IEEE Transactions on Pattern Analysis and Machine Intelligence , vol. 47, no. 3, pp. 1958–1974, Mar. 2025. [14] W. Zhou, Y. Zhu, J. Lei, R. Yang, and L. Yu, “LSNet: Lightweight spatial boosting network for detecting salient objects in RGB-Thermal images,” 
+
+IEEE Transactions on Image Processing , vol. 32, pp. 1329–1340, 2023. [15] R. Ju, L. Ge, W. Geng, T. Ren, and G. Wu, “Depth saliency based on anisotropic center-surround difference,” in Proceedings of the IEEE International Conference on Image Processing , 2014, pp. 1115–1119. [16] H. Peng, B. Li, W. Xiong, W. Hu, and R. Ji, “RGB-D salient object detection: A benchmark and algorithms,” in Proceedings of the European Conference on Computer Vision , 2014, pp. 92–109. [17] Y. Cheng, H. Fu, X. Wei, J. Xiao, and X. Cao, “Depth enhanced saliency detection method,” in Proceedings of the International Conference on Internet Multimedia Computing and Service , 2014, p. 23. [18] N. Li, J. Ye, Y. Ji, H. Ling, and J. Yu, “Saliency detection on light field,” in Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition , 2014, pp. 2806–2813. [19] D.-P. Fan, Z. Lin, Z. Zhang, M. Zhu, and M.-M. Cheng, “Rethinking RGB-D salient object detection: Models, data sets, and large-scale benchmarks,” IEEE Transactions on Neural Networks and Learning Systems , vol. 32, no. 5, pp. 2075–2089, 2021. [20] K. Fu, D.-P. Fan, G.-P. Ji, and Q. Zhao, “JL-DCF: Joint learning and densely-cooperative fusion framework for RGB-D salient object detection,” in Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , 2020, pp. 3049–3059. [21] N. Liu, N. Zhang, and J. Han, “Learning selective self-mutual attention for RGB-D saliency detection,” in Proceedings of the IEEE/CVF Con-ference on Computer Vision and Pattern Recognition , 2020, pp. 13 753– 13 762. [22] Z. Wu, G. Allibert, F. Meriaudeau, C. Ma, and C. Demonceaux, “HiDANet: RGB-D salient object detection via hierarchical depth aware-ness,” IEEE Transactions on Image Processing , vol. 32, pp. 2160–2173, 2023. [23] T. Zhou, H. Fu, G. Chen, Y. Zhou, D.-P. Fan, and L. Shao, “Specificity-preserving RGB-D saliency detection,” in Proceedings of the IEEE/CVF International Conference on Computer Vision , 2021, pp. 4661–4671. [24] R. Cong, Q. Lin, C. Zhang, C.-L. Guo, X. Cao, Q. Huang, and Y. Zhao, “CIR-Net: Cross-modality interaction and refinement for RGB-D salient object detection,” IEEE Transactions on Image Processing , vol. 31, pp. 6800–6815, 2022. [25] N. Liu, Z. Luo, N. Zhang, and J. Han, “VST++: Efficient and stronger visual saliency transformer,” IEEE Transactions on Pattern Analysis and Machine Intelligence , vol. 46, no. 11, pp. 7300–7316, Nov. 2024. [26] Z. Wu, S. Gobichettipalayam, B. Tamadazte, G. Allibert, D. P. Paudel, and C. Demonceaux, “Robust RGB-D fusion for saliency detection,” in 
+
+Proceedings of the International Conference on 3D Vision , 2022, pp. 403–413. [27] H. Wen, K. Song, L. Huang, H. Wang, and Y. Yan, “Cross-modality salient object detection network with universality and anti-interference,” 
+
+Knowledge-Based Systems , vol. 264, p. 110322, 2023. [28] X. Zhao, Y. Pang, C. Yu, L. Zhang, H. Lu, S. Lu, G. E. Fakhri, and X. Liu, “UniMRSeg: Unified modality-relax segmentation via hierarchical self-supervised compensation,” Advances in Neural Information Processing Systems (NeurIPS 2025 poster), 2025. [Online]. Available: https://openreview.net/forum?id=CrBRKsP3yT [29] S. Hao, C. Zhong, and H. Tang, “CoLA: Conditional dropout and language-driven robust dual-modal salient object detection,” in Com-puter Vision – ECCV 2024 , ser. Lecture Notes in Computer Science, vol. 15073. Springer Nature Switzerland, 2024, pp. 354–371. [30] X. Jin, C. Guo, Z. He, J. Xu, Y. Wang, and Y. Su, “FCMNet: Frequency-aware cross-modality attention networks for RGB-D salient object detection,” Neurocomputing , vol. 491, pp. 414–425, 2022. [31] P. Lyu, X. Yu, P.-H. Yeung, C. Wu, and J. C. Rajapakse, “Deep fourier-embedded network for RGB and thermal salient object detection,” IEEE Transactions on Circuits and Systems for Video Technology , vol. 36, no. 4, pp. 4226–4241, Apr. 2026. [32] S.-H. Gao, M.-M. Cheng, K. Zhao, X.-Y. Zhang, M.-H. Yang, and P. H. S. Torr, “Res2Net: A new multi-scale backbone architecture,” IEEE Transactions on Pattern Analysis and Machine Intelligence , vol. 43, no. 2, pp. 652–662, Feb. 2021. [33] M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, and L.-C. Chen, “Mo-bileNetV2: Inverted residuals and linear bottlenecks,” in Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition ,2018, pp. 4510–4520. [34] R. Margolin, L. Zelnik-Manor, and A. Tal, “How to evaluate foreground maps,” in Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , 2014, pp. 248–255. [35] D.-P. Fan, M.-M. Cheng, Y. Liu, T. Li, and A. Borji, “Structure-measure: A new way to evaluate foreground maps,” in Proceedings of the IEEE International Conference on Computer Vision , 2017, pp. 4558–4567. [36] D.-P. Fan, C. Gong, Y. Cao, B. Ren, M.-M. Cheng, and A. Borji, “Enhanced-alignment measure for binary foreground map evaluation,” in Proceedings of the International Joint Conference on Artificial Intelligence , 2018, pp. 698–704. [37] G. Li, Z. Liu, M. Chen, Z. Bai, W. Lin, and H. Ling, “Hierarchical alternate interaction network for RGB-D salient object detection,” IEEE Transactions on Image Processing , vol. 30, pp. 3528–3542, 2021. [38] F. Wang, J. Pan, S. Xu, and J. Tang, “Learning discriminative cross-modality features for RGB-D saliency detection,” IEEE Transactions on Image Processing , vol. 31, pp. 1285–1297, 2022. [39] Y. Wang and Y. Zhang, “Three-stage bidirectional interaction network for efficient RGB-D salient object detection,” in Proceedings of the Asian Conference on Computer Vision , 2022, pp. 215–233. [40] Z. Wu, D. P. Paudel, D.-P. Fan, J. Wang, S. Wang, C. Demonceaux, R. Timofte, and L. V. Gool, “Source-free depth for object pop-out,” in 
+
+Proceedings of the IEEE/CVF International Conference on Computer Vision , 2023, pp. 1032–1042. [41] Z. Tu, T. Xia, C. Li, Y. Lu, and J. Tang, “M3S-NIR: Multi-modal multi-scale noise-insensitive ranking for RGB-T saliency detection,” in Proceedings of the IEEE Conference on Multimedia Information Processing and Retrieval , 2019, pp. 141–146. [42] F. Huo, X. Zhu, L. Zhang, Q. Liu, and Y. Shu, “Efficient context-guided stacked refinement network for RGB-T salient object detection,” IEEE Transactions on Circuits and Systems for Video Technology , vol. 32, no. 5, pp. 3111–3124, 2022. [43] W. Gao, G. Liao, S. Ma, G. Li, Y. Liang, and W. Lin, “Unified information fusion network for multi-modal RGB-D and RGB-T salient 
+
+15 object detection,” IEEE Transactions on Circuits and Systems for Video Technology , vol. 32, no. 4, pp. 2091–2106, Apr. 2022. [44] Y. Liang, G. Qin, M. Sun, J. Qin, J. Yan, and Z. Zhang, “Multi-modal interactive attention and dual progressive decoding network for RGB-D/T salient object detection,” Neurocomputing , vol. 490, pp. 132–145, 2022. [45] F. Huo, X. Zhu, Q. Zhang, Z. Liu, and W. Yu, “Real-time one-stream semantic-guided refinement network for RGB-Thermal salient object detection,” IEEE Transactions on Instrumentation and Measurement ,vol. 71, p. 2512512, 2022. [46] N. Liu, N. Zhang, K. Wan, L. Shao, and J. Han, “Visual saliency transformer,” in Proceedings of the IEEE/CVF International Conference on Computer Vision , Oct. 2021, pp. 4722–4732. [47] M. Zhang, S. Yao, B. Hu, Y. Piao, and W. Ji, “ C2DFNet: Criss-cross dynamic filter network for RGB-D salient object detection,” IEEE Transactions on Multimedia , vol. 25, pp. 5142–5154, 2023. [48] Q. Chen, Z. Zhang, Y. Lu, K. Fu, and Q. Zhao, “3-d convolutional neural networks for RGB-D salient object detection and beyond,” IEEE Transactions on Neural Networks and Learning Systems , vol. 35, no. 3, pp. 4309–4323, Mar. 2024. [49] J. Zhang, R. Zhang, L. Xu, X. Lu, Y. Yu, M. Xu, and H. Zhao, “FasterSal: Robust and real-time single-stream architecture for RGB-D salient object detection,” IEEE Transactions on Multimedia , vol. 27, pp. 2477–2488, 2025. [50] K. Wang, Z. Tu, C. Li, C. Zhang, and B. Luo, “Learning adaptive fusion bank for multi-modal salient object detection,” IEEE Transactions on Circuits and Systems for Video Technology , vol. 34, no. 8, pp. 7344– 7358, Aug. 2024. [51] R. Cong, H. Liu, C. Zhang, W. Zhang, F. Zheng, R. Song, and S. Kwong, “Point-aware interaction and CNN-induced refinement net-work for RGB-D salient object detection,” in Proceedings of the ACM International Conference on Multimedia , 2023, pp. 406–416. [52] M. Zhong, J. Sun, P. Ren, F. Wang, and F. Sun, “MAGNet: Multi-scale awareness and global fusion network for RGB-D salient object detection,” Knowledge-Based Systems , vol. 299, p. 112126, 2024. [53] Y. Luo, F. Shao, Z. Xie, H. Wang, H. Chen, B. Mu, and Q. Jiang, “HFMDNet: Hierarchical fusion and multilevel decoder network for RGB-D salient object detection,” IEEE Transactions on Instrumentation and Measurement , vol. 73, pp. 1–15, 2024. [54] G. Chen, Q. Wang, B. Dong, R. Ma, N. Liu, H. Fu, and Y. Xia, “EM-Trans: Edge-aware multimodal transformer for RGB-D salient object detection,” IEEE Transactions on Neural Networks and Learning Systems , vol. 36, no. 2, pp. 3175–3188, Feb. 2025. [55] R. Guo, X. Ying, Y. Qi, and L. Qu, “UniTR: A unified transformer-based framework for co-object and multi-modal saliency detection,” 
+
+IEEE Transactions on Multimedia , vol. 26, pp. 7622–7635, 2024. [56] Y. Dai, H. Chen, J. Du, R. Wang, S. Chen, H. Wang, and C.-H. Lee, “A study of dropout-induced modality bias on robustness to missing video frames for audio-visual speech recognition,” in Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition ,2024, pp. 27 445–27 455. 
+
+16

@@ -1,0 +1,1804 @@
+Title: Fusion-Conditioned Unimodal Learning Improves Multimodal Performance with Missing Modalities
+
+URL Source: https://arxiv.org/pdf/2612.05004v1
+
+Published Time: Fri, 04 Dec 2026 02:12:27 GMT
+
+Number of Pages: 25
+
+Markdown Content:
+# Fusion-Conditioned Unimodal Learning Improves Multimodal Performance with Missing Modalities 
+
+## Haotian Zheng Xiamen University 
+
+> 15420241152917@stu.xmu.edu.cn
+
+## Chendi Wang Xiamen University 
+
+> chendi.wang.math@gmail.com
+
+## Peiran Yu University of Texas at Arlington 
+
+> peiran.yu@uta.edu
+
+## Abstract 
+
+Missing modalities are common in real-world multimodal learning applications. Models therefore need features that support prediction from individual modalities while remain-ing effective when combined with other modalities. A natural solution is to train each modality-specific model indepen-dently and then combine their representations. However, we observe that even when each encoder achieves its best single-modality performance with its own classifier, the learned features may still discard information essential for multi-modal fusion. To address this issue, we investigate how to learn modality-specific encoders that preserve informa-tion useful for fusion while maintaining strong predictive performance when modalities are missing. To this end, we propose Bilevel Conditional Optimization for Multimodal Learning (BiCOM) to connect single-modality learning with multimodal fusion. BiCOM alternates between two steps: (1) freezing the current fusion classifier and training auxil-iary encoders to estimate how much each main encoder’s single-modality loss could be reduced; and (2) updating the main encoders and fusion classifier using penalties on these gaps together with the full-input loss. This encour-ages the learned features to support both single-modality prediction and multimodal fusion. Our experiments demon-strate that BiCOM performs well under missing-modality settings. Specifically, when one randomly selected modality is missing in half of the test examples, BiCOM ranks first on three of five benchmarks and achieves the highest average macro-F1 among nine methods, exceeding the best baseline average by 1.54 macro-F1 points. Moreover, with complete inputs, BiCOM is the only method to rank among the top two on all five benchmarks and also achieves the highest average macro-F1, demonstrating that BiCOM matches or outperforms leading methods even when all modalities are available. 
+
+## 1. Introduction 
+
+In action recognition, emotion recognition, and sentiment analysis, different modalities often provide complementary information. For example, a speaker’s tone may reveal an emotion, while a subtle facial expression can distinguish emotions that sound alike. However, standard joint training (Joint) updates the modality encoders and fusion head using only the final multimodal prediction loss. Good multimodal performance therefore does not ensure that each modality encoder has learned to fully exploit the information available in its corresponding modality [17]. When audio suffices for most examples, the model can perform well even if the visual encoder overlooks useful facial cues. This limitation matters when a modality is missing or provides little useful information at test time [14]. To address this imbalance, some methods adjust encoder gradients according to each modality’s contribution to pre-diction [9, 17]. However, a poor prediction score from a single modality may reflect either incomplete learning by its encoder or limited information about the label in its in-put. Comparing modality scores therefore does not tell us how much each encoder can still improve [23]. Other meth-ods directly supervise each modality [7, 22] or use the loss achieved with its own classifier as a reference [2]. Such a reference, however, may favor features that predict well inde-pendently but add little information in fusion. This raises our central question: How can we coordinate single-modality learning and multimodal fusion so that modality encoders preserve predictive information for individual modalities while remaining effective for joint prediction? To address this problem, we propose Bi level Conditional 
+
+Optimization for Multimodal Learning ( BiCOM ), a bilevel 1arXiv:2612.05004v1 [cs.CV] 3 Dec 2026 Audio Other modality Both correct                        
+
+> Joint BiCOM
+> CREMA-D ·video ·N = 744
+> 150 240 215
+> Neither 139
+> 296
+> 146 207
+> Neither 95
+> Kinetics IEMF31 ·video ·N = 2,594
+> 597 144 577
+> Neither 1,276
+> 604 329 582
+> Neither 1,079
+> AV-MNIST ·image ·N = 10,000
+> 1,428
+> 1,982 4,497
+> Neither 2,093
+> 1,475
+> 2,738 3,795
+> Neither 1,992 Figure 1. BiCOM improves prediction from individual modali-ties. The shaded overlap shows examples that each modality can classify correctly on its own. Details are provided in Section 4.
+
+algorithm that uses the current fusion head to assess and guide each encoder’s improvement (Figure 2). At the lower level, BiCOM keeps the current fusion head fixed and trains a copy of each encoder to predict from its modality alone. Comparing the original encoder with its trained copy through the same head estimates how much the original encoder could still reduce its prediction loss. At the upper level, Bi-COM updates the original encoders and the fusion head to improve prediction with all modalities, while also reducing each encoder’s single-modality loss toward that achieved by its copy. Alternating these two steps gives each modality en-coder a training target based on what it can achieve through the current fusion head, and updates the modality encoder as the head changes. Figure 1 shows a direct benefit of BiCOM over joint train-ing alone: more test examples can be classified correctly us-ing only one modality alone. Compared with standard joint training, BiCOM increases this count from 150 to 296 on CREMA-D, from 144 to 329 on Kinetics-Sounds (IEMF31 split), and from 1,982 to 2,738 on AV-MNIST. These gains show that BiCOM enables correct prediction on more exam-ples regardless of which modality is missing. BiCOM also achieves strong macro-F1 performance with complete inputs, ranking among the top two methods on all five benchmarks. Moreover, when half the test examples lose one randomly selected modality, it ranks first on three benchmarks as de-picted in Figure 2b. The details are provided in Section 4. We summarize our contributions below. 
+
+Our contributions 
+
+1. Even individually optimal encoders can discard in-formation needed for fusion. We prove that encoders can achieve optimal single-modality performance without preserving all the information useful for fusion. In our construction, both independently optimal encoders retain only the stronger predictive information shared across modalities. Consequently, the second encoder discards complementary information available only in its modality and useful for fusion. Once discarded, this information cannot be recovered even by an optimal fusion head (The-orem 1). 2. BiCOM improves both single-modality and multi-modal prediction. We propose BiCOM, a bilevel al-gorithm that alternates between two coupled optimization steps to jointly learn modality encoders and a fusion head (Figure 2). At the lower level, BiCOM fixes the current fusion head and trains auxiliary encoders to estimate the achievable single-modality losses. At the upper level, it updates the main encoders and fusion head by mini-mizing the full-input prediction loss together with penal-ties on the estimated single-modality loss gaps. These two steps are repeated throughout training: as the fusion head evolves, the single-modality targets change, which in turn guides subsequent updates of the encoders and fusion head. Our theory supports this design: training through a suitable shared head can preserve complemen-tary information that independent training would discard (Theorem 1). 3. BiCOM achieves the best average performance across five benchmarks. We compare BiCOM with eight repre-sentative multimodal learning baselines, including stan-dard joint training and methods designed to improve or balance modality-specific learning. Among these nine methods, BiCOM achieves the highest average macro-F1 both with complete inputs and when half the test exam-ples lose one randomly chosen modality (Tables 3 and 1). With complete inputs, BiCOM is the only method that ranks among the top two on all five benchmarks. Under missing inputs, it ranks first on CREMA-D, UR-Funny, and AV-MNIST (Figure 2b). To further assess the learned representations, we freeze the modality encoders and train separate linear classifiers on their features (lin-ear probes). The results show that BiCOM learns more predictive single-modality features (Section 4.5). More-over, when the visual modality is completely missing, BiCOM outperforms MIMO by 10.73 macro-F1 points on AV-MNIST (Table 13). 
+
+1.1. Related Work 
+
+Balanced multimodal learning. Balanced methods ad-just encoder updates to address unequal modality contri-2(a) BiCOM training. Missing-input prediction              
+
+> One modality missing in 50% of test examples
+> 5-dataset average +1.54 pp
+> MIMO 61.01
+> BiCOM 62.55
+> CREMA-D +2.45 pp
+> MMPareto 68.79
+> BiCOM 71.24
+> UR-Funny +1.62 pp
+> MIMO 61.22
+> BiCOM 62.84
+> 60 64 68 72
+> Test macro-F1 (%) (b) Missing-input prediction.
+
+Figure 2. BiCOM training and prediction with incomplete inputs. Experimental details are provided in the experiments section. 
+
+butions. OGM-GE and AGM modulate gradients based on each modality’s contribution [9, 17], while MSLR assigns modality-specific learning rates [24]. However, a small con-tribution may reflect either insufficient learning or limited input information. Other methods assess feature separabil-ity [23], weight modalities by prediction variance [20], or modify supervision by remixing examples [15] or reshaping labels [16]. Complementary to these balancing strategies, Bi-COM adopts a bilevel formulation that decouples unimodal learning from multimodal fusion, evaluating each encoder’s potential to improve prediction under a fixed fusion head without requiring manually specified modality-balancing weights. 
+
+Unimodal supervision and multimodal fusion. Uni-modal supervision trains encoders that fusion may over-look. MLGM and MMPareto coordinate unimodal and fused losses by adjusting gradient magnitudes and seeking up-dates that reduce both losses, respectively [7, 22]. MLA and IGM alternate encoder training through a shared classi-fier: MLA combines predictions by uncertainty at inference, while IGM modifies gradient projection to keep the classifier learning [5, 26]. DGL separates encoder and fusion-module updates [21]. Related to these methods, BiCOM also pro-motes unimodal learning, but couples it directly with mul-timodal fusion through a shared head trained on complete inputs, which then guides each encoder’s single-modality learning. MIMO uses each encoder’s best loss with its own classifier as a reference, prioritizing the largest loss gap while retaining the fused objective [2]. Section 2 shows that encoders with limited capacity can each reach this optimum by retaining only strong shared information, losing comple-mentary information that even an optimal fusion classifier cannot recover. Unlike MIMO’s independent unimodal clas-sifiers, BiCOM alternates between training the shared fusion head on complete inputs and optimizing individual encoders with the head and missing-input placeholders fixed. This makes unimodal learning dependent on the evolving fusion model, encouraging encoders to preserve complementary rather than redundant information. 
+
+Bilevel and penalty-based optimization. Bilevel optimiza-tion has been widely used in machine learning for nested problems such as hyperparameter optimization and meta-learning, where an outer objective depends on the solution of an inner optimization problem. Existing approaches han-dle this dependency through iterative or implicit differenti-ation [4], while value-function methods [10, 11] and first-order penalty and smoothing methods [8, 12, 13, 18] re-formulate lower-level optimality using loss gaps. BiCOM applies this framework to couple unimodal learning with multimodal fusion. 
+
+## 2. Motivation: Independent Training Can Dis-card Information 
+
+As discussed above, improving prediction from each modal-ity alone does not necessarily improve their combined pre-diction. An encoder may retain information that another modality already provides, while discarding information useful for fusion. We use the same data and encoder archi-tectures to compare two ways of training. In the first, each encoder is trained together with its own classifier. In the second, each encoder uses the model’s fusion classifier to 3predict from its own modality alone, while that classifier is kept fixed. For each approach, we study the encoders that achieve the lowest loss: what information they retain and how well the model predicts when their features are combined. We then explain why improving each encoder is not enough: the fusion classifier must also learn to combine their features using all modalities together. These two tasks motivate BiCOM’s two levels of training. 
+
+2.1. A counterexample: losing information needed for fusion 
+
+We consider a prediction task with m modalities. Let Xi
+
+be the input from modality i, X = ( X1, . . . , X m) the in-puts from all modalities, and Y the target label. We first define how the same fusion classifier makes predictions us-ing either all m modalities or a single modality. Each en-coder produces features Zi = fi(Xi; θi), where fi is the encoder for modality i and θi denotes its trainable parame-ters. We write Θ = ( θ1, . . . , θ m) for all encoder parameters and ZΘ = ( Z1, . . . , Z m) for their features. Let hθh be the fusion classifier, where θh denotes its trainable parameters. For placeholder vectors ζi, we col-lect the classifier parameters and all placeholder vectors in s = ( θh, ζ 1, . . . , ζ m). When only modality i is avail-able, the classifier receives its features z and placehold-ers for all other modalities. We denote this prediction by 
+
+h(i) 
+
+> s
+
+(z) = hθh (ζ1, . . . , ζ i−1, z, ζ i+1 , . . . , ζ m). h (i) 
+
+> s
+
+uses the same fusion classifier, with only modality i providing ob-served features. With prediction loss ℓ, the complete-input and single-modality losses are 
+
+Lfuse (s, Θ) = E ℓ(hθh (ZΘ), Y ),Li(u, s ) = E ℓ(h(i) 
+
+> s
+
+(fi(Xi; u)) , Y ), (1) where u denotes a candidate set of parameters for encoder i.Here, Lfuse measures prediction loss using all m modalities, whereas Li measures prediction loss using only modality i,with the other modalities replaced by placeholders. With the head and placeholders fixed, define the lowest attainable single-modality loss and the gap from the current loss: 
+
+vi(s) = min 
+
+> u∈D i
+
+Li(u, s ), G i(s, Θ) = Li(θi, s ) − vi(s).
+
+(2) Here Di is the encoder’s parameter space. The gap Gi mea-sures how much the loss could decrease by changing only encoder i. An encoder attaining vi(s) is called a conditional best response . A standalone optimum instead minimizes single-modality prediction loss using a separate classifier, with both the encoder and that classifier trained together. We use a simple counterexample to show that making each encoder optimal on its own does not guarantee the best prediction when their features are combined. Let ξ1
+
+and ξ2 be independent standard Gaussian variables. The first modality observes X1 = ξ1, while the second observes 
+
+X2 = ( ξ1, ξ 2). To make the effect of limited capacity ex-plicit, each encoder is linear and outputs a single scalar: 
+
+Z1 = ϑξ 1 and Z2 = ω1ξ1 + ω2ξ2, where ϑ, ω 1, ω 2 ∈ R
+
+are unrestricted, allowing the second encoder to retain ei-ther variable or any linear combination of the two. With the same inputs and capacity, we show that training through a suitable shared head preserves complementary information that independent training discards. Let the binary labels Y1, Y 2 ∈ {− 1, 1} depend on ξ1 and 
+
+ξ2, respectively. Their pair Y = ( Y1, Y 2) ∈ {− 1, 1}2 de-fines four classes. The posterior class probabilities follow a softmax with logits aα 1ξ1 + bα 2ξ2 for class (a, b ), where 
+
+α1 > α 2 > 0. Thus, the stronger predictive information is shared through ξ1, while only the second modality contains 
+
+ξ2. Each independently trained encoder has a linear soft-max classifier with unrestricted weights and no bias terms. For training through a shared head, assume the admissible choices of s include s⋆, with zero placeholders and logits 
+
+aα 1z1 + bα 2z2.
+
+Theorem 1 (Information lost at standalone optima) . At ev-ery standalone optimum, both representations are nonzero multiples of the shared cue ξ1. At s⋆, the unique conditional best responses give (Z1, Z 2) = ( ξ1, ξ 2) and attain minimum possible expected cross-entropy given the complete inputs. Let Rind be the lowest fused cross-entropy obtainable from independently optimal encoders using any measurable fu-sion classifier. Let Rcond be the lowest fused cross-entropy over admissible choices of s, with each encoder minimizing 
+
+Li(·, s ). Then we have 
+
+Rind − Rcond = I(Y2; ξ2) > 0, (3) 
+
+where I(Y2; ξ2) is the mutual information between Y2 and ξ2.Thus, independently optimal encoders can lead to a strictly higher fusion loss, even with an optimal fusion classifier. 
+
+The theorem shows that making each encoder optimal on its own does not guarantee the best prediction after fusion. At their standalone optima, both encoders retain only ξ1, so ξ2 is lost. Even an optimal fusion classifier therefore has no infor-mation about Y2. With s⋆ fixed, minimizing each encoder’s single-modality loss instead yields (Z1, Z 2) = ( ξ1, ξ 2), al-lowing fusion to use complementary information from the two encoders. Compared with independent training, the full-input cross-entropy is strictly lower by I(Y2; ξ2) > 0,the mutual information between Y2 and the previously dis-carded variable ξ2. Section 4.5 evaluates prediction from each learned encoder alone. The classification proof and the corresponding regression example are given in Appen-dices A.5 and A.2, respectively. 42.2. How to learn the shared head for fusion? 
+
+The example above uses a fixed head chosen to preserve complementary information. In practice, the model must learn a head under which the encoders’ features work well together. The following decomposition separates the loss that encoder improvement can remove from the loss that remains under a fixed head. Consider a head that predicts a label tuple y =(y1, . . . , y m) with probability Q 
+
+> i
+
+qi,s (yi | zi), where each 
+
+qi,s is a softmax distribution over a finite label set. For fixed 
+
+s, finite single-modality losses, and attained minima in (2), we decompose 
+
+Lfuse (s, Θ) − H(Y | X) = X
+
+> i
+
+Gi(s, Θ) + ∆ ce (s). (4) Here, H(Y | X) is the minimum possible cross-entropy given all inputs. The gap Gi(s, Θ) = Li(θi, s ) − vi(s) mea-sures how much modality i’s loss could decrease by improv-ing its encoder while keeping the classifier and placeholders fixed. The remaining term ∆ce (s) = inf eΘ Lfuse (s, eΘ) −
+
+H(Y | X) measures the gap between the best fusion loss achievable with this fixed classifier and the ideal loss, even after all encoders have been optimized within their allowed capacity (Appendix A.6). Under this head structure, reducing P 
+
+> i
+
+Gi lowers the full-input loss for a fixed s. However, all gaps can be zero while 
+
+∆ce (s) remains positive: each encoder is optimal under the current classifier, but the fused prediction still falls short of the best possible performance. The gaps therefore tell us how much the encoders can improve under a given classifier, but cannot by themselves tell us which classifier to use. This motivates the two levels of BiCOM. The lower level determines the lowest single-modality loss each encoder can achieve with the classifier and placeholders fixed, providing a target for encoder learning. The upper level chooses the classifier according to how well these encoders predict with all modalities. As the classifier changes, each encoder’s target changes with it. This connects learning from individ-ual modalities to the quality of their combined prediction. Section 3 develops this training procedure. 
+
+## 3. Bilevel training with conditional best re-sponses 
+
+Section 2 motivates learning each encoder through the fusion classifier and training that classifier with complete inputs. We now turn these two requirements into BiCOM’s training objective and update procedure, illustrated in Figure 2. 
+
+3.1. Learning the head that sets the reference 
+
+Our findings in Theorem 1 and Section 2.2 motivate the following bilevel problem, where S and D = Q 
+
+> i
+
+Di are the parameter domains of s and Θ:
+
+min   
+
+> s∈S ,Θ∈D
+
+Lfuse (s, Θ) 
+
+s.t. θi ∈ arg min 
+
+> ui∈D i
+
+Li(ui, s ), i = 1 , . . . , m. (5) The lower level minimizes each encoder’s single-modality loss while keeping the shared fusion head fixed, where ui
+
+denotes the parameters of an auxiliary unimodal encoder. This strengthens the coupling between unimodal learning and multimodal fusion by using the shared fusion head to guide encoder optimization. However, optimal encoders under a fixed fusion head do not necessarily yield optimal fused predictions. The upper level therefore minimizes the fusion loss of the full multimodal model. Under this formu-lation, we measure each encoder’s room for improvement by the gap between its current single-modality loss and the minimum achievable under the fixed fusion head. To solve this coupled optimization problem (5), we relax the lower-level constraints by penalizing the loss gaps Gi
+
+in (2), encouraging the model to reduce these gaps together with the full-input prediction loss: 
+
+Φρ,p (s, Θ) = Lfuse (s, Θ) + X
+
+> i
+
+ρiGi(s, Θ) p, (6) where ρi ≥ 0 controls the penalty strength and p ≥ 1 deter-mines how each gap is weighted. For p = 1 , each gap enters the objective linearly. If the lower-level losses are independent of the shared fusion head, their minimum values become constants, reducing the penalty to standard unimodal auxiliary supervision. BiCOM instead maintains fusion-dependent references, coupling uni-modal learning with the evolving fusion model. However, the linear penalty does not account for differences in gap magnitudes. We therefore use p = 2 to place greater empha-sis on larger gaps. Specifically, the squared penalty scales each gap’s gradient by 2ρiGi, so its influence decreases as the encoder approaches its current target. Appendix A.8 pro-vides the linear-case derivation and the feasibility analysis for the squared penalty. 
+
+3.2. Training Process 
+
+BiCOM optimizes the penalized objective in Section 3.1 by alternating between auxiliary encoder training and main-model updates, as summarized in Algorithm 1. The auxiliary encoders estimate the lower-level minima under the fixed fusion head, while the main model is updated using the fusion loss and estimated modality-specific gaps. 
+
+Lower-level training. To estimate the loss gaps in (6), we train auxiliary encoders ui without updating the main en-coders θi. Each ui shares the architecture of θi and is ini-tialized from it before lower-level optimization. With the shared fusion head fixed, we perform T updates on ui and 5Algorithm 1 BiCOM                                                          
+
+> Input: Training data, initial parameters (s0,Θ0), training steps K,inner steps T, penalty weights ρi.
+> For k= 0 , . . . , K −1:1. Lower-level update. For each modality i, initialize ui←θki
+> and perform Tupdates to minimize bLi(ui, s k), with skfixed. 2. Gap estimation. On batch Ck, compute
+> bGi(s, Θ) = bLi(θi, s ;Ck)−bLi(ui, s ;Ck).
+> 3. Upper-level update. Update (sk,Θk)to (sk+1 ,Θk+1 )by one optimizer step on
+> bLfuse (s, Θ; Ck) +
+> mX
+> i=1
+> ρibGi(s, Θ) 2,
+> holding uifixed during differentiation.
+> End for Return: Main model (sK,ΘK).
+
+use its final single-modality loss as an estimate of the lower-level minimum. The resulting auxiliary loss is then used to compute the estimated gap Gi on batch Ck.
+
+Upper-level training. We update the main encoders Θ and shared fusion parameters s by minimizing the penalized ob-jective in (6). For the squared penalty ( p = 2 ), the gradients are approximated using the trained auxiliary encoders ui:
+
+∇sΦρ, 2 ≈∇ sLfuse +2 
+
+> m
+
+X
+
+> i=1
+
+ρiGi [∇sLi(θi, s )−∂sLi(ui, s )] 
+
+∇θi Φρ, 2 ≈∇ θi Lfuse + 2 ρiGi∇θi Li(θi, s ).
+
+(7) During the main-model update, the auxiliary encoders ui
+
+are held fixed, so the gradients do not require differentiation through lower-level optimization. Unlike conventional multi-modal training, these gradients incorporate modality-specific, gap-dependent penalty terms that jointly guide the updates of the shared fusion head and main encoders. This is the key difference from existing multimodal training methods: the modality-specific, gap-dependent penalty terms guide the updates of both the shared fusion head and main encoders. Algorithm 1 alternates between lower-level auxiliary en-coder training and upper-level main-model updates until matching the termination criterion. 
+
+## 4. Experiments 
+
+We evaluate BiCOM from four perspectives. We first test its robustness when modalities are missing (Section 4.2, Ta-ble 1), and then examine how well the trained fusion head predicts using only one modality (Section 4.3, Table 2). We also evaluate performance with all modalities available (Sec-tion 4.4, Table 3). Finally, we freeze the encoders and train new linear classifiers to assess whether BiCOM improves the learned representations themselves (Section 4.5, Figure 3). 
+
+4.1. Setup 
+
+We consider 5 tasks: emotion recognition (CREMA-D [1]), action recognition (Kinetics-Sounds IEMF31 [6]), sentiment classification from text and audio (MOSI [25]), humor de-tection from audio, video and text (UR-Funny [3]), and digit classification from audio and images (AV-MNIST [19]). Within each dataset, methods use the same data and encoder architectures. 
+
+Baselines. We compare BiCOM with joint training (Joint), auxiliary unimodal supervision (Multi-Loss), MIMO [2], MLA [26], MMPareto [22], MLGM [7], and OGM-GE [17]. We also include modality dropout, which randomly drops input modalities during training. CREMA-D and Kinetics-Sounds use AGM-based audio/visual processing and late fusion [9]. 
+
+Selection and reporting. We use the same grid-search proto-col for all methods, selecting the best hyperparameters based on validation performance. We report test macro-F1 (%) over seeds 999–1003. The benchmark tables give means and sample standard deviations; differences are in percentage points (pp). On MOSI, five validation folds grouped by video determine the configuration and training length. The final runs use the original training split for the median of the five selected epochs (nine for BiCOM). For the other tasks, each run’s validation score selects its checkpoint. Appendix E gives the selection protocols and comparisons. 
+
+4.2. BiCOM improves prediction with missing modalities 
+
+We randomly select half of each test set and remove one uni-formly chosen modality from each selected example, leaving the remaining examples intact. All methods and seeds use the same missing-input pattern within each dataset. We evaluate the trained fusion models on the full test set. Bi-COM and modality dropout use learned missing-modality features, while other methods replace missing features with their training-set means. BiCOM achieves the highest average score of 62.55, fol-lowed by MIMO at 61.01 (Table 1). It ranks first on CREMA-D, UR-Funny, and AV-MNIST, second on Kinetics-Sounds, and third on MOSI. The improvement is particularly ev-ident on CREMA-D. While MLGM exceeds BiCOM by 0.75 points with complete inputs, BiCOM achieves 71.24 under missing inputs, outperforming the closest baseline, MMPareto, by 2.45 points. On AV-MNIST, BiCOM signif-icantly outperforms all seven conventional baselines after Holm correction, while its advantage over modality dropout is smaller (63.02 vs. 62.86, adjusted p = 0 .093 ). On UR-Funny, BiCOM leads the runner-up by 1.62 points, although the difference is not statistically significant after correction 6Table 1. Fusion performance with missing modalities. Test macro-F1 (%) when half of the test examples have one missing modality. Results are mean ± standard deviation over five seeds. The average weights all five datasets equally. Bold and underlined values indicate the best and second-best results in each column. Method CREMA-D Kinetics-Sounds MOSI UR-Funny AV-MNIST Average Joint 64 .19 ± 0.90 47 .28 ± 1.41 62 .56 ± 1.58 60 .24 ± 1.78 61 .85 ± 0.21 59 .22                                                                                                                                                                                             
+
+> Multi-Loss 67 .46 ±2.02 51 .14 ±1.44 62 .39 ±2.65 60 .73 ±1.59 61 .89 ±0.34 60 .72
+> MIMO 66 .22 ±1.35 54 .14 ±0.90 61 .95 ±1.16 61 .22 ±1.15 61 .53 ±0.29 61 .01
+> MLA 65 .12 ±1.66 51 .35 ±1.86 60 .11 ±3.65 59 .63 ±0.91 61 .70 ±0.24 59 .58
+> MMPareto 68 .79 ±1.28 50 .99 ±0.86 62 .26 ±2.52 59 .99 ±0.26 62 .14 ±0.22 60 .83
+> MLGM 68 .19 ±2.41 49 .73 ±1.18 63 .03 ±1.25 60 .69 ±1.18 61 .91 ±0.38 60 .71
+> OGM-GE 62 .39 ±1.63 47 .91 ±1.52 62 .49 ±0.81 61 .04 ±1.00 61 .85 ±0.47 59 .14
+> Modality dropout 66 .07 ±2.50 50 .62 ±1.33 63 .36 ±1.47 60 .57 ±1.43 62 .86 ±0.11 60 .70
+> BiCOM 71 .24 ±1.00 53 .07 ±0.98 62 .60 ±0.88 62 .84 ±0.61 63 .02 ±0.21 62 .55
+> Table 2. CREMA-D with only one input. Test macro-F1 (%) using the trained fusion head, mean ±SD over five seeds. Method Audio only Video only Joint 51 .43 ±2.02 46 .89 ±2.55
+> Multi-Loss 53 .81 ±3.82 57 .72 ±3.49
+> MIMO 51 .76 ±1.72 54 .56 ±3.69
+> MLA 53 .38 ±3.37 55 .93 ±3.50
+> MMPareto 55 .78 ±2.01 60 .02 ±2.40
+> MLGM 49 .71 ±5.74 59 .18 ±3.84
+> OGM-GE 47 .23 ±3.61 45 .66 ±2.25
+> Modality dropout 54 .44 ±4.83 57 .10 ±1.10
+> BiCOM 60 .31 ±1.35 65 .85 ±1.47
+
+(adjusted p = 0 .124 ). Kinetics-Sounds and MOSI are the exceptions, where MIMO and modality dropout achieve the highest scores, respectively. 
+
+4.3. Single-modality prediction with the fusion head 
+
+We further evaluate the same models when only one modality is available for every test example. As shown in Table 2, Bi-COM achieves the highest macro-F1 among all nine methods on CREMA-D for both audio-only (60.31) and video-only (65.85) prediction, outperforming the strongest baseline by 4.53 and 5.83 points, respectively. These results show that the improvement extends beyond the partially missing-input setting: the trained fusion head can make substantially better use of either modality on its own. On UR-Funny, BiCOM improves audio-only prediction with the trained fusion head by 19.56 points over Joint (33.39 vs. 52.95), substantially exceeding its 2.82-point gain when all modalities are available. On AV-MNIST, BiCOM also improves audio-only prediction over Joint by 5.23 points (42.19 vs. 36.96). Notably, BiCOM and MIMO achieve similar audio linear probe scores (42.30 vs. 41.95), yet Bi-COM’s trained fusion head outperforms MIMO by 10.73 points when only audio is available. These results high-light BiCOM’s ability to better utilize unimodal information through the shared fusion head (Appendix Tables 14). 
+
+4.4. Prediction with complete inputs 
+
+The previous subsection demonstrated BiCOM’s improved robustness to missing modalities. We next evaluate whether it also maintains strong multimodal fusion performance when all modalities are available. As Table 3 shows, BiCOM achieves the highest five-dataset average of 69.58, followed by MIMO at 68.77, and is the only method ranking among the top two on all five tasks. Its clearest advantage appears on UR-Funny, where BiCOM outperforms Joint by 2.82 points across all five seeds (Holm-adjusted p = 0 .016 ) and MIMO by 1.55 points (adjusted p = 0 .082 ). The improvements over Joint, MLA, MMPareto, MLGM, and OGM-GE are statistically significant after correction. BiCOM also ranks first on AV-MNIST, while MLGM leads on CREMA-D and MOSI, and MIMO leads on Kinetics-Sounds. Together with the missing-input results, these findings demonstrate that BiCOM achieves improved robustness without sacrificing complete-input fusion performance, supporting the benefit of its bilevel design. 
+
+4.5. BiCOM learns better unimodal encoders 
+
+We further investigate whether BiCOM improves individual encoders independently of the trained fusion head. To this end, we freeze each encoder and train a new linear classi-fier on its features to evaluate single-modality prediction performance. BiCOM ranks first for both encoders on CREMA-D (Fig-ure 3). The video probe scores 66.22, followed by Multi-Loss at 65.42. The audio probe scores 60.38, followed by MLGM at 59.33. Joint scores 55.24 on video and 57.37 on audio. To assess the lower-scoring modality, we take the lower of the two probe scores for each seed and average across five seeds. As shown in Figure 3, BiCOM achieves the highest score of 60.38, improving upon Joint (55.17) by 5.21 points and exceeding the second-best method, MLGM 7Table 3. Multimodal prediction with all modalities available. We evaluate test macro-F1 (%) using complete inputs across five datasets. Results are reported as mean ± standard deviation over five seeds, with the average computed equally across datasets. Bold and underlined values indicate the best and second-best results in each column. Method CREMA-D Kinetics-Sounds MOSI UR-Funny AV-MNIST Average Joint 75 .73 ± 1.57 57 .64 ± 1.46 69 .59 ± 1.40 61 .45 ± 1.23 71 .68 ± 0.25 67 .22 
+
+Multi-Loss 76 .99 ± 1.65 60 .79 ± 0.97 69 .22 ± 2.59 62 .02 ± 1.76 72 .01 ± 0.30 68 .21 
+
+MIMO 77 .27 ± 1.55 63 .10 ± 0.93 68 .68 ± 1.41 62 .71 ± 1.86 72 .07 ± 0.21 68 .77 
+
+MLA 72 .42 ± 1.23 58 .89 ± 1.75 66 .38 ± 4.82 60 .77 ± 0.96 70 .40 ± 0.17 65 .77 
+
+MMPareto 76 .72 ± 1.82 60 .91 ± 0.96 69 .07 ± 3.00 61 .39 ± 0.94 72 .01 ± 0.21 68 .02 
+
+MLGM 79 .16 ± 2.14 59 .95 ± 0.32 70 .86 ± 1.65 61 .61 ± 1.06 71 .87 ± 0.27 68 .69 
+
+OGM-GE 73 .37 ± 1.53 57 .79 ± 1.42 69 .60 ± 1.11 61 .98 ± 1.26 72 .11 ± 0.32 66 .97 
+
+Modality dropout 74 .22 ± 1.40 59 .93 ± 0.80 70 .37 ± 1.79 61 .31 ± 0.81 71 .93 ± 0.18 67 .55 
+
+BiCOM 78 .41 ± 1.37 62 .42 ± 1.03 70 .68 ± 1.01 64 .26 ± 0.59 72 .14 ± 0.36 69 .58 Method Audio Video Test macro-F1 (%)                                                          
+
+> Lower-scoring modality
+> Mean ±SD Gain vs. Joint (pp)
+> BiCOM 60.38 66.22 60.38 ±1.59 +5.21
+> MLGM 59.33 64.91 59.33 ±1.22 +4.16 MLA 58.83 62.90 58.83 ±1.13 +3.66 MMPareto 58.63 63.30 58.63 ±1.26 +3.46 Multi-Loss 58.57 65.42 58.57 ±1.67 +3.40 MIMO 58.77 61.95 58.40 ±1.29 +3.23 Modality dropout 58.39 63.14 58.39 ±2.41 +3.22 OGM-GE 55.78 57.73 55.78 ±2.10 +0.61 Joint 55.24 57.37 55.17 ±1.99 0.00
+
+Figure 3. Linear probes on frozen CREMA-D encoders. Circles (audio) and squares (video) show mean test macro-F1 over five seeds, with whiskers indicating sample SD. Methods are ranked by their lower-scoring modality, computed by taking the lower of the two scores in each seed and then averaging. The last two columns report this mean ± SD and the gain over Joint (pp). 
+
+(59.33). Results across all five datasets are provided in Ap-pendix Table 15. On UR-Funny, BiCOM improves audio linear-probe macro-F1 by 8.84 points over Joint. 
+
+4.6. Ablation studies 
+
+Bilevel loss-target estimation. We evaluate the contribu-tion of BiCOM’s bilevel training by replacing its single-modality loss targets with fixed values obtained from sep-arately trained single-modality models. With bilevel target estimation, mean complete-input macro-F1 improves from 71.48 to 74.21 on CREMA-D (+2.74 points) and from 60.05 to 62.17 on Kinetics-Sounds (+2.12 points), with gains in all five paired runs on both datasets. These results support adapting the loss targets to the evolving fusion head rather than keeping them fixed. Further details are provided in Appendix D.2. Penalty choice. We compare BiCOM’s squared penalty with a linear penalty and MIMO-style log-sum-exp, using the same bilevel loss targets and validation-tuned penalty weights. On CREMA-D, the squared penalty achieves the highest complete-input macro-F1 ( 78 .41 ±1.37 ), outperforming the linear penalty ( 75 .11 ±1.41 ) and log-sum-exp ( 74 .21 ± 1.51 ) in all five seeds. This supports using squared gaps to emphasize larger deviations while reducing their influence as the encoders approach their targets. Hy-perparameter sensitivity. We examine the penalty weight 
+
+ρ and the number of lower-level updates T on CREMA-D. With T = 5 , validation macro-F1 increases from 75.97 at 
+
+ρ = 0 .3 to 80.28 at ρ = 1 , with little change at ρ = 3 
+
+(80.23). Fixing ρ = 1 , using T = 3 , 5, 10 yields 79.22, 80.28, and 80.05, respectively. In a separate three-seed vali-dation comparison, T = 5 outperforms T = 10 in every run (80 .04 ± 0.33 vs. 77 .75 ± 2.11 ). We therefore use ρ = 1 
+
+and T = 5 on CREMA-D. 
+
+## 5. Conclusion 
+
+Effective multimodal learning requires more than strong uni-modal predictors. Our theory shows that even independently optimal encoders can discard complementary information that no fusion head can recover. Our risk analysis further separates encoder suboptimality from the fusion head’s resid-ual approximation error. Thus, strengthening or balancing 8modalities alone cannot ensure effective fusion. BiCOM addresses this mismatch through bilevel conditional opti-mization. Its lower level estimates each encoder’s achievable single-modality loss under the current fusion head, while its upper level jointly updates the encoders and head to re-duce these gaps alongside the complete-input loss. As the fusion head evolves, so do the targets guiding individual encoders, aligning unimodal learning with their roles in fu-sion. Across five benchmarks, BiCOM achieves the highest average macro-F1 with complete inputs and partially miss-ing inputs, exceeding the strongest baselines. Compared with Joint, BiCOM improves audio-only prediction through the trained fusion head by 19.56 points on UR-Funny and 5.23 points on AV-MNIST, despite nearly identical audio linear-probe scores on the latter. These findings suggest that unimodal reliability and multimodal integration can rein-force each other. 
+
+## LLM Usage Statement 
+
+OpenAI ChatGPT was used to assist with manuscript organi-zation, language editing, arithmetic checks, and preparation of LaTeX and figures. Correctness diagrams were redrawn from existing experimental records. No new training runs or experimental measurements were generated using the tool. The authors remain responsible for all scientific claims and reported results. 
+
+## References 
+
+[1] Houwei Cao, David G. Cooper, Michael K. Keutmann, Ruben C. Gur, Ani Nenkova, and Ragini Verma. CREMA-D: Crowd-sourced emotional multimodal actors dataset. IEEE Transactions on Affective Computing , 5(4):377–390, 2014. 6 [2] Heshan Fernando, Quan Xiao, Parikshit Ram, Yi Zhou, Horst Samulowitz, Nathalie Baracaldo, and Tianyi Chen. Balancing multi-modal sensor learning via multi-objective optimization, 2026. Version 2, revised March 31, 2026. 1, 3, 6 [3] Md Kamrul Hasan, Wasifur Rahman, AmirAli Bagher Zadeh, Jianyuan Zhong, Md Iftekhar Tanveer, Louis-Philippe Morency, and Mohammed (Ehsan) Hoque. UR-FUNNY: A multimodal language dataset for understanding humor. In 
+
+Proceedings of EMNLP-IJCNLP , pages 2046–2056, 2019. 6 [4] Kaiyi Ji, Junjie Yang, and Yingbin Liang. Bilevel optimiza-tion: Convergence analysis and enhanced design. In Pro-ceedings of the 38th International Conference on Machine Learning , pages 4882–4892. PMLR, 2021. 3 [5] Qing-Yuan Jiang, Zhouyang Chi, and Yang Yang. Interactive multimodal learning via flat gradient modification. In Pro-ceedings of the Thirty-Fourth International Joint Conference on Artificial Intelligence , pages 5489–5497, 2025. 3 [6] Will Kay, João Carreira, Karen Simonyan, Brian Zhang, Chloe Hillier, Sudheendra Vijayanarasimhan, Fabio Viola, Tim Green, Trevor Back, Paul Natsev, Mustafa Suleyman, and Andrew Zisserman. The kinetics human action video dataset. arXiv preprint arXiv:1705.06950 , 2017. 6 [7] Konstantinos Kontras, Christos Chatzichristos, Matthew B. Blaschko, and Maarten De Vos. Improving multimodal learn-ing with multi-loss gradient modulation. In British Machine Vision Conference , 2024. 1, 3, 6 [8] Jeongyeol Kwon, Dohyun Kwon, Stephen Wright, and Robert D. Nowak. A fully first-order method for stochastic bilevel optimization. In Proceedings of the 40th International Conference on Machine Learning , pages 18083–18113, 2023. 3[9] Hong Li, Xingyu Li, Pengbo Hu, Yinuo Lei, Chunxiao Li, and Yi Zhou. Boosting multi-modal model performance with adap-tive gradient modulation. In Proceedings of the IEEE/CVF International Conference on Computer Vision , pages 22157– 22167, 2023. 1, 3, 6 [10] Bo Liu, Mao Ye, Stephen Wright, Peter Stone, and Qiang Liu. BOME! bilevel optimization made easy: A simple first-order approach. In Advances in Neural Information Processing Systems , 2022. 3 [11] Risheng Liu, Xuan Liu, Xiaoming Yuan, Shangzhi Zeng, and Jin Zhang. A value-function-based interior-point method for non-convex bi-level optimization. In Proceedings of the 38th International Conference on Machine Learning , pages 6882–6892. PMLR, 2021. 3 [12] Songtao Lu. TSP: A two-sided smoothed primal-dual method for nonconvex bilevel optimization. In Proceedings of the 42nd International Conference on Machine Learning , pages 40665–40708. PMLR, 2025. 3 [13] Zhaosong Lu and Sanyou Mei. First-order penalty methods for bilevel optimization. SIAM Journal on Optimization , 34 (2):1937–1969, 2024. 3 [14] Mengmeng Ma, Jian Ren, Long Zhao, Davide Testuggine, and Xi Peng. Are multimodal transformers robust to missing modality? In IEEE/CVF Conference on Computer Vision and Pattern Recognition, CVPR 2022, New Orleans, LA, USA, June 18-24, 2022 , pages 18156–18165. IEEE, 2022. 1 [15] Xiaoyu Ma, Hao Chen, and Yongjian Deng. Improving multi-modal learning balance and sufficiency through data remixing. In Proceedings of the 42nd International Conference on Ma-chine Learning , pages 41827–41836. PMLR, 2025. 3 [16] Xiaoyu Ma, Weijie Zhang, Yuanhao Gao, Han Miao, Yongjian Deng, and Hao Chen. Balancing multimodal learning through label space reshaping, 2026. 3 [17] Xiaokang Peng, Yake Wei, Andong Deng, Dong Wang, and Di Hu. Balanced multimodal learning via on-the-fly gradient modulation. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pages 8228–8237, 2022. 1, 3, 6 [18] Han Shen and Tianyi Chen. On penalty-based bilevel gradient descent method. In Proceedings of the 40th International Conference on Machine Learning , pages 30992–31015, 2023. 3[19] Valentin Vielzeuf, Alexis Lechervy, Stéphane Pateux, and Frédéric Jurie. Centralnet: a multilayer approach for multi-modal fusion. In Proceedings of the European Conference on Computer Vision Workshops (ECCVW) , 2018. 6 [20] Shicai Wei, Chunbo Luo, and Yang Luo. Improving multi-modal learning via imbalanced learning. In Proceedings of 
+
+9the IEEE/CVF International Conference on Computer Vision ,2025. 3 [21] Shicai Wei, Chunbo Luo, and Yang Luo. Boosting multimodal learning via disentangled gradient learning. In Proceedings of the IEEE/CVF International Conference on Computer Vision ,2025. 3 [22] Yake Wei and Di Hu. MMPareto: Boosting multimodal learning with innocent unimodal assistance. In Proceedings of the 41st International Conference on Machine Learning ,pages 52559–52572, 2024. 1, 3, 6 [23] Yake Wei, Siwei Li, Ruoxuan Feng, and Di Hu. Diagnos-ing and re-learning for balanced multimodal learning. In 
+
+Computer Vision – ECCV 2024 , pages 71–86, 2024. 1, 3 [24] Yiqun Yao and Rada Mihalcea. Modality-specific learning rates for effective multimodal additive late-fusion. In Findings of the Association for Computational Linguistics: ACL 2022 ,pages 1824–1834, 2022. 3 [25] Amir Zadeh, Rowan Zellers, Soujanya Poria, and Louis-Philippe Morency. Multimodal sentiment intensity analysis in videos: Facial gestures and verbal messages. IEEE Intelligent Systems , 31(6):82–88, 2016. 6 [26] Xiaohui Zhang, Jaehong Yoon, Mohit Bansal, and Huaxiu Yao. Multimodal representation learning by alternating uni-modal adaptation. In IEEE/CVF Conference on Computer Vision and Pattern Recognition, CVPR 2024, Seattle, WA, USA, June 16-22, 2024 , pages 27446–27456. IEEE, 2024. 3, 6
+
+10 Reproducibility statement 
+
+Appendix A gives complete proofs for the separation and risk results, followed by the penalty and finite-response anal-ysis. Appendices B–D provide recorded settings, complete repeated comparisons, readout metrics, correctness counts, and continuation results. The accompanying source repro-duces the manuscript and its presentation figures, not the training implementation. 
+
+## Ethics statement 
+
+The experiments use existing multimodal benchmarks, in-cluding recordings of human behavior. Emotion, humor, and sentiment labels should not be treated as reliable mea-surements of an individual’s internal state or as validation for consequential deployment. No new participant study is reported. 
+
+## A. Proofs and technical details 
+
+A.1. Comparison values and scope 
+
+Let X = ( X1, . . . , X m) and Y denote the input modali-ties and target. Encoder i has parameters θi ∈ D i ⊆ Rdi
+
+and produces Zi = fi(Xi; θi) ∈ Rdz,i . Write Θ =(θi)i ∈ D = Q 
+
+> i
+
+Di and ZΘ = ( Zi)i. The shared con-text s = ( θh, ζ 1, . . . , ζ m) ∈ S specifies the prediction head 
+
+hθh and the feature ζi used when modality i is absent. The full-input population loss is Lfuse (s, Θ) = E ℓ(hθh (ZΘ), Y ).In Li(ui, s ), the head receives fi(Xi; ui) at input i and 
+
+ζj at every input j̸ = i. Holding s fixed gives the best attainable loss vi(s) = min ui∈D i Li(ui, s ) and the gap 
+
+Gi(s, Θ) = Li(θi, s ) − vi(s). Assume finite losses and attained conditional minima. The standalone reference fits a private prediction head from the class Hind  
+
+> i
+
+:
+
+Ji(θi) = inf 
+
+> ˜h∈H ind
+> i
+
+E ℓ(˜h(Zi), Y ),
+
+Oi = arg min 
+
+> θi∈D i
+
+Ji(θi). (8) The fusion benchmarks are 
+
+Rread (Θ) = inf  
+
+> g∈G
+
+E ℓ(g(ZΘ), Y ), (9) 
+
+Rind = inf 
+
+> Θ∈O 1×···×O m
+
+Rread (Θ) , (10) 
+
+Rcond = inf   
+
+> s∈S ,Θ∈D
+> Gi(s, Θ)=0 ∀i
+
+Lfuse (s, Θ) , (11) 
+
+Rsame (s) = inf 
+
+> eΘ∈D
+
+Lfuse (s, eΘ) , (12) where G contains all measurable heads with the appropriate prediction range and finite risk. An independent reference may therefore reoptimize an unrestricted fusion head, but only from its retained representations. The private-head class defining Oi is linear for regression and bias-free linear soft-max for classification, as specified below. All logarithms are natural; ⟨· , ·⟩ is the Euclidean inner product and ⊤ denotes transpose. The symbol T remains reserved for the inner-loop step count. The following detailed statements retain the conditional values, explicit gaps, and Bayes decompositions behind the main-text conclusions. They are population, objective-level results. They neither assert convergence to a favorable shared head nor compare against every finite-penalty standalone objective; an algorithm may leave its exact standalone opti-mum. The capacity assumption is a one-dimensional linear representation, not an arbitrary scalar nonlinear encoder. 
+
+A.2. Proof of the squared-loss separation 
+
+Let ξ1, ξ 2 be independent standard Gaussian variables and 
+
+α1 > α 2 > 0. The two modalities are X1 = ξ1 and X2 =(ξ1, ξ 2). Their scalar linear encoders are 
+
+Z1 = ϑξ 1, θ1 = ϑ ∈ R,Z2 = ω1ξ1 + ω2ξ2, θ2 = ( ω1, ω 2) ∈ R2. (13) The target and loss for regression are 
+
+Y = ( α1ξ1, α 2ξ2) ∈ R2,ℓ(by, y ) = 12 ∥by − y∥2, (14) where by, y ∈ R2 are a prediction and a target value. Each private head is an arbitrary linear map from one real number to R2:
+
+Hind  
+
+> i
+
+= {z 7 → cz : c ∈ R2}.
+
+The vector c is optimized independently for each modality. The admissible shared-context family is assumed to contain the zero-mask context s⋆ 
+
+> sq
+
+= ( θ⋆h, sq , 0, 0) with 
+
+hθ⋆h, sq (z1, z 2) = ( α1z1, α 2z2). (15) This head assigns the two representations to different output coordinates. 
+
+Theorem 2 (Strict separation for squared loss) . Under (13) –
+
+(15) , the following statements hold. 
+
+(i) Every independently optimal encoder pair retains only 
+
+ξ1:
+
+O1 = R \ { 0},
+
+O2 = {(ω1, 0) : ω1̸ = 0 }. (16) 
+
+Both standalone minimum losses are α22/2. For every 
+
+Θ ∈ O 1 × O 2, even an arbitrary measurable fusion head has best risk Rread (Θ) = α22/2.
+
+(ii) At the same fixed context s⋆
+
+> sq
+
+, the unique conditional re-sponses are 
+
+Θ⋆ = (1 , (0 , 1)) ,Z1 = ξ1, Z2 = ξ2. (17) 11 The lower-level values are v1(s⋆
+
+> sq
+
+) = α22/2 and 
+
+v2(s⋆
+
+> sq
+
+) = α21/2. For every encoder tuple Θ,
+
+G1(s⋆
+
+> sq
+
+, Θ) = α21 
+
+> 2
+
+(ϑ − 1) 2,G2(s⋆
+
+> sq
+
+, Θ) = α22
+
+> 2
+
+ ω21 + ( ω2 − 1) 2.
+
+(18) (iii) The comparison values satisfy 
+
+Rind = α22
+
+2 > 0 = Rcond . (19) 
+
+Moreover, at the displayed shared head, 
+
+Lfuse (s⋆
+
+> sq
+
+, Θ) = G1(s⋆
+
+> sq
+
+, Θ) + G2(s⋆
+
+> sq
+
+, Θ) . (20) 
+
+Thus conditional best responses attain zero fused risk. 
+
+Why the conditional response retains the missing signal. 
+
+The second modality independently prefers the stronger sig-nal because its private head must predict both output coor-dinates through one scalar. The shared head in (15) instead makes its second path responsible for the second coordinate. Its conditional loss is α21/2+ α22[ω21 +( ω2 −1) 2]/2: retaining 
+
+ξ1 now increases the reducible term, whereas retaining ξ2
+
+decreases it. The loss α21/2 that this path cannot reduce can-cels in its conditional gap. Thus the crucial change is the role assigned by the shared head, not additional representation capacity. The proof follows below. 
+
+Proof of Theorem 2. First consider the second modality. Write Z = ω1ξ1 + ω2ξ2 and suppose (ω1, ω 2)̸ = (0 , 0) .For a private coefficient vector c ∈ R2, expanding the risk gives  
+
+> 12
+
+E∥cZ − Y ∥2 = 12
+
+(ω21 + ω22 )∥c∥2
+
+− 2c⊤(α1ω1, α 2ω2) + α21 + α22
+
+.
+
+The unique minimizing head is c = ( α1ω1, α 2ω2)/(ω21 +
+
+ω22 ). Substitution yields 
+
+J2(ω1, ω 2) = α22
+
+2 + α21 − α22
+
+2
+
+ω22
+
+ω21 + ω22
+
+. (21) Since α1 > α 2, the minimum is attained exactly when ω2 =0 and ω1̸ = 0 . At the zero encoder, J2(0 , 0) = ( α21 + α22)/2,so it is not optimal. For the first modality, every ϑ̸ = 0 
+
+permits the private prediction (α1ξ1, 0) , with loss α22/2; the zero encoder again has the larger loss. This proves (16) and the standalone values. For any such independently optimal pair, both representa-tions are nonzero multiples of ξ1. They therefore generate precisely the information in ξ1. Because ξ2 is independent of ξ1,
+
+E[Y | ZΘ] = ( α1ξ1, 0) .
+
+For any measurable fusion prediction g(ZΘ) of finite squared risk, conditional expectation gives the decomposition 
+
+E∥Y − g(ZΘ)∥2 = E∥Y − E[Y | ZΘ]∥2
+
++ E∥E[Y | ZΘ] − g(ZΘ)∥2.
+
+Hence Rread (Θ) = α22/2, even without a linearity restriction on g.At the context s⋆
+
+> sq
+
+, the two conditional losses are 
+
+L1(ϑ, s ⋆
+
+> sq
+
+) = α22
+
+2 + α21
+
+2 (ϑ − 1) 2,L2(( ω1, ω 2), s ⋆
+
+> sq
+
+) = α21
+
+2 + α22
+
+2
+
+ ω21 + ( ω2 − 1) 2.
+
+Both quadratic coefficients are positive. Their unique min-imizers, values, and gaps are therefore those in part (ii). Expanding the fused loss gives exactly the sum of the two gaps in (18). In particular, the displayed conditional response has zero fused loss and is feasible for (11). Nonnegativity of squared loss implies Rcond = 0 . Together with the preceding independent lower bound, this proves part (iii). 
+
+A.3. Proof of the orthogonal-output risk identity 
+
+The risk identity extends beyond this example. Consider an arbitrary square-integrable target Y ∈ Rdy , where dy is the output dimension, with the squared loss in (14). Fix a context s whose head is 
+
+hθh (z1, . . . , z m) = 
+
+> m
+
+X
+
+> i=1
+
+Wizi,Wi ∈ Rdy ×dz,i , W ⊤ 
+
+> i
+
+Wj = 0 (i̸ = j).
+
+(22) Thus the head maps distinct modalities into mutually orthog-onal output subspaces. This assumption does not require the inputs or the representations to be independent. The masks 
+
+ζi may be arbitrary fixed vectors. Assume E∥WiZi∥2 < ∞
+
+for the admissible encoders and that all lower minima are attained. Let μY (X) = E[Y | X] denote the conditional mean, and define the unrestricted Bayes squared-loss risk and the fixed-head approximation error by 
+
+Rsq Bayes = 12 E∥Y − μY (X)∥2,
+
+∆sq (s) = Rsame (s) − Rsq Bayes ≥ 0. (23) 
+
+Theorem 3 (Squared-loss risk identity under orthogonal output paths) . Under the preceding assumptions, Rsame (s)
+
+is attained and every admissible encoder tuple satisfies 
+
+Lfuse (s, Θ) − Rsame (s) = 
+
+> m
+
+X
+
+> i=1
+
+Gi(s, Θ) . (24) 12 Equivalently, 
+
+Lfuse (s, Θ) − Rsq Bayes =
+
+> m
+
+X
+
+> i=1
+
+Gi(s, Θ) + ∆ sq (s). (25) 
+
+In particular, if there is an admissible tuple Θ† with 
+
+hθh (ZΘ† ) = μY (X) almost surely, then ∆sq (s) = 0 . In that case, Gi(s, Θ) ≤ εi for nonnegative tolerances εi im-plies excess Bayes risk at most P 
+
+> i
+
+εi.
+
+The same-head identity needs no strong convexity or uniqueness of the encoder responses. Its Bayes interpretation additionally requires that the fixed head and the permitted encoders can represent the conditional mean. The proof follows below. 
+
+Proof of Theorem 3. Orthogonality gives ⟨WiZi, W j Zj ⟩ =0 and ⟨WiZi, W j ζj ⟩ = 0 for i̸ = j, pointwise. Thus 
+
+Lfuse (s, Θ) = 12 E∥Y ∥2
+
++
+
+> m
+
+X
+
+> i=1
+
+  12 E∥WiZi∥2 − E⟨Y, W iZi⟩,Li(θi, s ) = 12 E∥WiZi∥2 − E⟨Y, W iZi⟩
+
++ 12 E Y − X 
+
+> j̸=i
+
+Wj ζj
+
+> 2
+
+.
+
+Consequently, Lfuse (s, Θ) − P 
+
+> i
+
+Li(θi, s ) is independent of 
+
+Θ. Choose, for each modality, any minimizing response 
+
+θ⋆i ∈ arg min ui Li(ui, s ). The product-domain assumption makes Θ⋆ = ( θ⋆i )mi=1 admissible. Subtracting the two fused risks gives 
+
+Lfuse (s, Θ) − Lfuse (s, Θ⋆) = X
+
+> i
+
+ Li(θi, s ) − Li(θ⋆i , s )
+
+= X
+
+> i
+
+Gi(s, Θ) ≥ 0.
+
+Thus Θ⋆ attains Rsame (s) and proves (24). Adding ∆sq (s)
+
+gives (25). Finally, the conditional-mean decomposition of squared loss shows that any predictor of Y from X has risk at least 
+
+Rsq Bayes , with equality whenever it equals μY (X) almost surely. A realizing encoder tuple therefore makes ∆sq (s) = 0. Substituting Gi ≤ εi proves the last assertion. 
+
+A.4. A Gaussian log-partition inequality 
+
+Let ξ ∼ N (0 , 1) be a generic standard Gaussian variable and define 
+
+ψ(r) = E log cosh( rξ ), r ∈ R. (26) The function ψ is used only in the classification proof. 
+
+Lemma 1. The function ψ is even, twice continuously dif-ferentiable, and strictly convex. Its derivatives are 
+
+ψ′(r) = E[ξ tanh( rξ )] ,ψ′′ (r) = E[ξ2 sech 2(rξ )] > 0,
+
+where tanh r = (er − e−r )/(er + e−r ) and sech r =1/ cosh r. For any c, d ∈ R,
+
+ψ(c) + ψ(d) ≥ ψ p c2 + d2. (27) 
+
+Proof. Evenness follows from that of cosh . Differentiation under the expectation is valid because the first and second derivative integrands are bounded in absolute value by |ξ|
+
+and ξ2, respectively. The displayed second derivative is strictly positive. For (27), define F (x) = log cosh √x for x ≥ 0. It is continuous at zero, with F (0) = 0 . For x > 0, writing 
+
+r = √x gives 
+
+F ′′ (x) = r sech 2 r − tanh r
+
+4r3 < 0.
+
+Indeed, tanh r−r sech 2 r vanishes at zero and has derivative 
+
+2r sech 2 r tanh r > 0 for r > 0. Thus F is concave. For any x, y ≥ 0 with x + y > 0, concavity and F (0) = 0 imply 
+
+F (x) ≥ xx + y F (x + y), F (y) ≥ yx + y F (x + y).
+
+Adding these inequalities proves F (x) + F (y) ≥ F (x + y);the zero case is immediate. Apply this pointwise to x = c2ξ2
+
+and y = d2ξ2, and then take expectations. 
+
+A.5. Proof of the cross-entropy separation 
+
+Retain the inputs and encoder family in (13), but now let 
+
+Y = ( Y1, Y 2) ∈ Y := {− 1, +1 }2. This pair indexes a single four-class task. Conditional on the signals, its distri-bution is 
+
+P(Y1 = a, Y 2 = b | ξ1, ξ 2)= exp( aα 1ξ1 + bα 2ξ2)4 cosh( α1ξ1) cosh( α2ξ2) , (a, b ) ∈ Y . (28) Here a, b are possible label-component values and cosh r =(er + e−r )/2. The loss is standard multiclass cross-entropy, 
+
+ℓ(q, y ) = − log qy ,
+
+where q = ( qy )y∈Y is a probability vector and qy is its probability assigned to class y. Each private head is an arbitrary bias-free linear softmax on its scalar input: 
+
+qβa,b (z) = exp( βa,b z)
+
+P 
+
+> (a′,b ′)∈Y
+
+exp( βa′,b ′ z) ,β = ( βa,b )(a,b )∈Y ∈ R4.
+
+(29) 13 Thus Hind  
+
+> i
+
+= {qβ : β ∈ R4}; the four coefficients are unrestricted and are not initially required to factor by label component. Assume the admissible shared-context family contains 
+
+s⋆ 
+
+> ce
+
+= ( θ⋆h, ce , 0, 0) , whose four output probabilities are 
+
+[hθ⋆h, ce (z1, z 2)] a,b = exp( aα 1z1 + bα 2z2)4 cosh( α1z1) cosh( α2z2) . (30) This is a standard four-class softmax with logits aα 1z1 +
+
+bα 2z2.For a finite-valued random variable C and any random variable V , write H(C | V ) = E[− log P(C | V )] for con-ditional entropy, with the conditional probability evaluated at the realized C. Also write I(C; V ) = H(C) − H(C | V )
+
+for mutual information. Define 
+
+hj = H(Yj | ξj ), aj = E σ(2 αj |ξj |), j = 1 , 2,
+
+(31) where σ(r) = (1 + e−r )−1 is the logistic function. Here 
+
+hj ∈ (0 , log 2) is a conditional entropy and aj ∈ (1 /2, 1) 
+
+is the Bayes accuracy for predicting component Yj from ξj .For independently optimal encoders, define the best four-class accuracy by 
+
+Aind = sup  
+
+> Θ∈O 1×O 2
+> g:R2→Y measurable
+
+P{g(ZΘ) = Y }. (32) 
+
+Strict separation in cross-entropy and accuracy. Theo-rem 1 (Information lost at standalone optima). Under (13) 
+
+and (28) –(30) , the following statements hold. 
+
+(i) The sets of independently optimal encoder parameters are exactly 
+
+O1 = R \ { 0},
+
+O2 = {(ω1, 0) : ω1̸ = 0 }. (33) 
+
+Both standalone minimum cross-entropies equal h1 +log 2 . Every encoder pair in these sets retains only ξ1,and even an arbitrary reoptimized fusion head has risk 
+
+Rread (Θ) = h1 + log 2 .
+
+(ii) At the fixed context s⋆
+
+> ce
+
+, the unique conditional responses are Θ⋆ = (1 , (0 , 1)) . Their conditional values are 
+
+v1(s⋆
+
+> ce
+
+) = h1 + log 2 , v2(s⋆
+
+> ce
+
+) = h2 + log 2 . (34) 
+
+The fused output then equals the true posterior in (28) .Consequently, 
+
+Rind = h1 + log 2 ,Rcond = h1 + h2 = H(Y | X),Rind − Rcond = log 2 − h2 = I(Y2; ξ2) > 0.
+
+(35) (iii) The best accuracy after independent encoder optimization and the accuracy of the conditional-response predictor satisfy 
+
+Aind = a1 
+
+> 2
+
+< a 1a2
+
+= P
+
+
+
+arg max  
+
+> y∈Y
+
+[hθ⋆h, ce (ξ1, ξ 2)] y = Y
+
+
+
+. (36) 
+
+The quantity on the right is the unrestricted four-class Bayes accuracy. Any fixed deterministic rule may be used to resolve ties. 
+
+The nontrivial part is that all independently optimal second-modality encoders discard ξ2, even though (13) permits every linear mixture of the two signals and (29) permits every bias-free four-class linear head. The proof below establishes this statement directly, rather than assuming that the encoder must select one coordinate. The mechanism is the same as for squared loss. Under the displayed shared head, the second conditional path can change the prediction of Y2, while its missing first path contributes the constant log 2 . Matching the conditional posterior of Y2 therefore requires retaining ξ2. The entropy difference in (35) is the information about Y2 lost by indepen-dently optimal representations, not an additional information-theoretic training objective. 
+
+Proof of Theorem 1. Step 1: correlations and entropies. 
+
+The data model gives 
+
+E[Yj | ξj ] = tanh( αj ξj ),χj := E[ξj Yj ] = ψ′(αj ), j = 1 , 2.
+
+Here χj is the signal–label correlation for component j.Lemma 1 and α1 > α 2 > 0 imply χ1 > χ 2 > 0. The variables Y1, Y 2 are each marginally uniform, and their pairs 
+
+(ξ1, Y 1) and (ξ2, Y 2) are independent. Moreover, 
+
+hj = log 2 + ψ(αj ) − αj χj . (37) This follows by taking the expectation of the negative log conditional probability of Yj .
+
+Step 2: reduction of an arbitrary private head. Take a nonzero second-modality encoder. Its magnitude can be absorbed into the unrestricted private-head coefficients, so normalize its output to 
+
+Z = r1ξ1 + r2ξ2, rj = ωj
+
+pω21 + ω22
+
+, j = 1 , 2.
+
+Thus r21 + r22 = 1 and Z ∼ N (0 , 1) . For a head coeffi-cient vector β, let L(β) = E[− log qβY1,Y 2 (Z)] . The joint distribution of (Z, Y 1, Y 2) is invariant under (Z, Y 1, Y 2) 7 →
+
+(−Z, −Y1, −Y2). Therefore the transformed coefficients 
+
+β′ 
+
+> a,b
+
+= −β−a, −b have the same risk. Cross-entropy is 14 convex in the coefficient vector, so the average ¯βa,b =(βa,b − β−a, −b)/2 satisfies 
+
+L(β) ≥ L ( ¯β).
+
+Every such average has the form ¯βa,b = ac + bd for some real numbers c, d . Its four logits have normalizer 
+
+4 cosh( cZ ) cosh( dZ ), and hence 
+
+L( ¯β) = 2 log 2 + ψ(c) + ψ(d)
+
+− cr 1χ1 − dr 2χ2. (38) The cross correlations E[ξ2Y1] and E[ξ1Y2] vanish by inde-pendence. This reduction is derived from the unrestricted private-head class, not imposed on it in advance. 
+
+Step 3: strict exclusion of every mixed encoder. Set υ =√c2 + d2 and χ(r1, r 2) = pr21 χ21 + r22 χ22. Lemma 1 and the Cauchy–Schwarz inequality give 
+
+L(β) ≥ 2 log 2 + ψ(υ) − χ(r1, r 2)υ
+
+≥ 2 log 2 + min  
+
+> υ≥0
+
+{ψ(υ) − χ(r1, r 2)υ}. (39) Since χ2 ≤ χ(r1, r 2) ≤ χ1, strict convexity provides a unique minimizer υr ∈ [α2, α 1] characterized by ψ′(υr ) = 
+
+χ(r1, r 2). If r2̸ = 0 , then χ(r1, r 2) < χ 1 and υr > 0, so 
+
+ψ(υr ) − χ(r1, r 2)υr
+
+= ψ(υr ) − χ1υr + [ χ1 − χ(r1, r 2)] υr
+
+> ψ (α1) − χ1α1.
+
+The last comparison also uses that α1 minimizes ψ(υ)−χ1υ
+
+on [0 , ∞). Thus every encoder with r2̸ = 0 has optimized private-head risk strictly greater than 
+
+2 log 2 + ψ(α1) − χ1α1 = h1 + log 2 .
+
+This is a strict bound on the infimum over private heads, so it does not require an unproved claim of private-head attainment for mixed encoders. If r2 = 0 , the bound is attained by predicting Y1 optimally from ξ1 and assigning probability 1/2 to each value of Y2. For the unnormalized en-coder Z2 = ω1ξ1, use the finite coefficients βa,b = aα 1/ω 1.The zero encoder produces a uniform four-class output with loss 2 log 2 , which is strictly worse. The same conditional-entropy argument shows that the first modality is optimal exactly when ϑ̸ = 0 . This proves (33) and the standalone minimum values. 
+
+Step 4: the best fusion head after independent optimiza-tion. At every independently optimal tuple, ZΘ determines 
+
+ξ1 and contains no information about ξ2. The minimum expected log loss over all measurable probability predictors is the conditional entropy of the label given the available representations: subtracting that entropy from any log loss gives an expected nonnegative KL divergence. Therefore 
+
+Rread (Θ) = H(Y | ξ1)= H(Y1 | ξ1) + H(Y2) = h1 + log 2 .
+
+The optimum is attained by the true conditional posterior given ξ1.
+
+Step 5: conditional responses and cross-entropy separa-tion. At the displayed shared context, the conditional losses are 
+
+L1(ϑ, s ⋆
+
+> ce
+
+)= log 2 + Elog(2 cosh( α1ϑξ 1)) − Y1α1ϑξ 1
+
+,L2(( ω1, ω 2), s ⋆
+
+> ce
+
+)= log 2 + Elog(2 cosh( α2(ω1ξ1 + ω2ξ2))) 
+
+− Y2α2(ω1ξ1 + ω2ξ2).
+
+(40) In each line, the excess of the binary cross-entropy term over hi is an expected KL divergence from the true binary posterior. The excess vanishes at ϑ = 1 in the first line and 
+
+(ω1, ω 2) = (0 , 1) in the second. Conversely, zero excess requires equality of the corresponding posterior probabilities almost surely. Since the logistic function is injective and the Gaussian input has nonsingular covariance, these equal-ities require precisely those parameter values. This proves uniqueness and (34). At these responses the fused probabilities coincide with (28), so the fused risk is H(Y | X) = h1 + h2. This is a feasible value of (11), and no predictor based on X can have smaller cross-entropy. Hence Rcond = h1 + h2. Since 
+
+Y2 is marginally uniform and depends nontrivially on ξ2,
+
+log 2 − h2 = I(Y2; ξ2) > 0. This proves (35). 
+
+Step 6: classification accuracy. Given ξj , the more prob-able value of Yj has conditional probability σ(2 αj |ξj |). A classifier that sees only ξ1 must guess the independent uni-form component Y2, so its optimal four-class accuracy is 
+
+a1/2. With both signals, the maximum joint posterior is the product of the two maximum component posteriors. In-dependence of ξ1, ξ 2 yields Bayes accuracy a1a2. Since 
+
+α2 > 0 implies a2 > 1/2, the comparison is strict. 
+
+A.6. Proof of the general gap and error bounds 
+
+For the general result, let the class set be a finite Cartesian product Y = Qmi=1 Yi, where each component set Yi has at least two elements. A label is y = ( y1, . . . , y m). Fix a shared context s and real-valued component logit functions 
+
+ϕi,c (zi; θh), one for each modality i and component class 
+
+c ∈ Y i. Suppose the shared softmax has additive component logits: 
+
+[hθh (z1, . . . , z m)] y
+
+= exp( P 
+
+> i
+
+ϕi,y i (zi; θh)) 
+
+P 
+
+> ey∈Y
+
+exp( P 
+
+> i
+
+ϕi, eyi (zi; θh)) =
+
+> m
+
+Y
+
+> i=1
+
+qi,s (yi | zi), (41) 
+
+qi,s (c | zi) = exp( ϕi,c (zi; θh)) 
+
+P 
+
+> ec∈Y i
+
+exp( ϕi, ec(zi; θh)) . (42) 15 Here qi,s is the component probability vector. The masks in (1) are any fixed ζi, not necessarily zero. Assume the con-ditional losses are finite on the admissible encoder domains and their minima are attained. Let π(y | X) = P(Y = y | X) be the true posterior, and let 
+
+qs, Θ(y | X) = [ hθh (ZΘ)] y ,
+
+bYs, Θ(X) = arg max  
+
+> y∈Y
+
+qs, Θ(y | X)
+
+be the predicted probability and its maximum-probability classifier. Ties are resolved by a fixed rule. Define 
+
+Rce Bayes = H(Y | X),
+
+∆ce (s) = Rsame (s) − Rce Bayes ≥ 0, (43) 
+
+Err 01 (s, Θ) = P{ bYs, Θ(X)̸ = Y },
+
+Err Bayes 01 = 1 − E max  
+
+> y∈Y
+
+π(y | X). (44) Thus ∆ce (s) is the cross-entropy approximation error of the fixed head and encoder family, not an optimization gap. For probability vectors r, q on the same finite class set, write 
+
+KL( r∥q) = P 
+
+> y
+
+ry log( ry /q y ), with 0 log 0 = 0 .
+
+Theorem 4 (Cross-entropy and classification control under a product head) . Under (41) –(42) and the preceding finiteness and attainment assumptions, Rsame (s) is attained. For every admissible Θ,
+
+Lfuse (s, Θ) − Rsame (s) = 
+
+> m
+
+X
+
+> i=1
+
+Gi(s, Θ) , (45) 
+
+Lfuse (s, Θ) − H(Y | X)= E KL  π(· | X)∥qs, Θ(· | X)
+
+=
+
+> m
+
+X
+
+> i=1
+
+Gi(s, Θ) + ∆ ce (s), (46) 
+
+Err 01 (s, Θ) − Err Bayes 01 
+
+≤
+
+vuut2
+
+> m
+
+X
+
+> i=1
+
+Gi(s, Θ) + ∆ ce (s)
+
+!
+
+. (47) 
+
+If there is an admissible encoder tuple Θ† satisfying qs, Θ† (· | 
+
+X) = π(· | X) almost surely, then ∆ce (s) = 0 . In that case, conditional gaps Gi(s, Θ) ≤ εi, with εi ≥ 0, imply excess Bayes cross-entropy at most P 
+
+> i
+
+εi and excess classification error at most p2 P 
+
+> i
+
+εi.
+
+The same-head identity does not assume conditional inde-pendence of the true label components. Such independence, in a realizable form compatible with the encoders, is relevant to making the approximation term zero. Without posterior realizability, vanishing conditional gaps certify optimality within the fixed head, not Bayes optimality. For the four-class construction, (30) is a special case of (41), and Theorem 1 provides a posterior-realizing condi-tional response. Therefore, for every encoder tuple in (13), 
+
+Lfuse (s⋆
+
+> ce
+
+, Θ) − (h1 + h2)= G1(s⋆
+
+> ce
+
+, Θ) + G2(s⋆
+
+> ce
+
+, Θ) , (48) 
+
+Err 01 (s⋆
+
+> ce
+
+, Θ) − (1 − a1a2)
+
+≤
+
+q
+
+2 G1(s⋆
+
+> ce
+
+, Θ) + G2(s⋆
+
+> ce
+
+, Θ) . (49) The proof below establishes these identities and inequalities, including the finite-class probability bound. 
+
+Proof of Theorem 4. Step 1: the same-head risk identity. 
+
+The finite Cartesian-product sum in (41) factors as 
+
+X
+
+> y∈Y
+
+exp X
+
+> i
+
+ϕi,y i (zi; θh)
+
+!
+
+=
+
+> m
+
+Y
+
+> i=1
+
+X
+
+> c∈Y i
+
+exp( ϕi,c (zi; θh)) .
+
+Thus the fused log loss is the sum of component log losses. Define the expected component loss and the mask-only con-stant by 
+
+Ei(θi, s ) = E[− log qi,s (Yi | fi(Xi; θi))] ,Mi(s) = E[− log qi,s (Yi | ζi)] .
+
+Here Ei depends on the target encoder, whereas Mi(s) does not depend on any encoder parameter at the fixed context. Therefore 
+
+Lfuse (s, Θ) = X
+
+> i
+
+Ei(θi, s ),Li(θi, s ) = Ei(θi, s ) + X 
+
+> j̸=i
+
+Mj (s),Gi(s, Θ) = Ei(θi, s ) − min 
+
+> ui∈D i
+
+Ei(ui, s ).
+
+The product encoder domain and lower-level attainment im-ply 
+
+Rsame (s) = X
+
+> i
+
+min 
+
+> ui∈D i
+
+Ei(ui, s ),
+
+and the minimizing component encoders jointly attain this value. Subtraction gives (45). No independence assumption on the data distribution has been used. 
+
+Step 2: the Bayes cross-entropy decomposition. Condi-tioning on X and subtracting the entropy gives 
+
+Lfuse (s, Θ) − H(Y | X)= E X
+
+> y∈Y
+
+π(y | X) log π(y | X)
+
+qs, Θ(y | X)= E KL  π(· | X)∥qs, Θ(· | X).
+
+This proves nonnegativity of the approximation error and, together with Step 1, gives (46). If an admissible tuple 16 realizes the posterior, its expected KL divergence is zero. It therefore attains Bayes cross-entropy and makes ∆ce (s) = 0.
+
+Step 3: a finite-class probability inequality. For prob-ability vectors r, q on a finite set, with q strictly posi-tive, let D = {y : ry ≥ qy }, and set rD = P 
+
+> y∈D
+
+ry ,
+
+qD = P 
+
+> y∈D
+
+qy . Then rD − qD = 12 ∥r − q∥1, where 
+
+∥r − q∥1 = P 
+
+> y
+
+|ry − qy | is the ℓ1 distance. Grouping the classes in D and its complement and applying the log-sum inequality gives 
+
+KL( r∥q) ≥ rD log rD
+
+qD
+
++ (1 − rD ) log 1 − rD
+
+1 − qD
+
+.
+
+For fixed qD ∈ (0 , 1) , the binary divergence on the right, as a function of rD , has value and first derivative zero at rD = qD
+
+and second derivative 1/[rD (1 − rD )] ≥ 4. Hence it is at least 2( rD − qD )2. The cases of equal vectors or boundary values follow directly or by continuity. Consequently, 
+
+∥r − q∥1 ≤ p2 KL( r∥q). (50) For completeness, the log-sum inequality used here follows by writing, on each group, the ungrouped log sum minus the grouped log sum as the group’s total r-mass times a nonnegative KL divergence. Nonnegativity follows from 
+
+log x ≤ x − 1.
+
+Step 4: from cross-entropy to classification error. Fix an input value x, set r = π(· | x) and q = qs, Θ(· | x), and choose y⋆ ∈ arg max y ry and by ∈ arg max y qy according to the fixed tie rule. If they differ, qby ≥ qy⋆ implies 
+
+ry⋆ − rby ≤ (ry⋆ − qy⋆ ) + ( qby − rby )
+
+≤ ∥ r − q∥1 ≤ p2 KL( r∥q).
+
+If the labels agree, the conditional excess classification error is zero and the same bound holds. Taking expectations and using concavity of the square root gives 
+
+Err 01 (s, Θ) − Err Bayes 01 
+
+≤
+
+q
+
+2 E KL  π(· | X)∥qs, Θ(· | X).
+
+Substitute (46) to obtain (47). The stated approximate-response guarantees follow by replacing each gap by its upper bound εi.
+
+A.7. Response-distance estimate for penalty feasi-bility 
+
+The following regularity assumption is used only for the penalty analysis; it is not required by the prediction-risk identities or asserted for the neural encoders. 
+
+Assumption 1 (Regular shared-context responses) . For each fixed s, every Li(·, s ) is μ-strongly convex with a unique minimizer bi(s), for a common μ > 0.Set Θ∗(s) = ( bi(s)) mi=1 , Q(w) = P 
+
+> i
+
+Gi(w)2, and C0 =p2/μ m 1/4, where w = ( s, Θ) .The estimate below relates the squared penalty in Sec-tion 3 to the parameter distance used in Appendix A.8. 
+
+Lemma 2 (Gap-to-response control) . Under Assumption 1, with Θ∗(s), Q, and C0 as defined above, 
+
+∥Θ − Θ∗(s)∥ ≤ 
+
+s 2
+
+μ
+
+X
+
+> i
+
+Gi(w) ≤ C0Q(w)1/4. (51) 
+
+Proof of Lemma 2. Strong convexity at a minimizing re-sponse gives 
+
+Gi(w) ≥ μ 
+
+> 2
+
+∥θi − bi(s)∥2.
+
+Sum over modalities and take square roots. Then apply P 
+
+> i
+
+Gi ≤ √m (P 
+
+> i
+
+G2 
+
+> i
+
+)1/2 = √m Q 1/2 to obtain the sec-ond inequality in (51). 
+
+A.8. Penalty structure, feasibility, and sharpness 
+
+Proposition 1 (Reduction to auxiliary supervision) . If every 
+
+Li depends only on its encoder, then vi = min u Li(u) is constant and 
+
+Φρ, 1 = Lfuse + X
+
+> i
+
+ρiLi(θi) − X
+
+> i
+
+ρivi. (52) 
+
+The linear-gap objective has the gradients and minimizers of flat multi-loss training; the squared penalty contributes 
+
+2ρi(Li − vi)∇Li.Proof of Proposition 1. When each lower loss has no con-text dependence, vi = min u Li(u) is constant. Expanding P 
+
+> i
+
+ρi(Li − vi) gives (52), whose last term affects neither gradients nor minimizers. Differentiating ρi(Li − vi)2 gives 
+
+2ρi(Li − vi)∇Li.
+
+Theorem 5 (Sharp squared-penalty feasibility) . Under As-sumption 1, let wρ = ( sρ, Θρ) globally minimize Lfuse + ρQ 
+
+for ρ > 0. Suppose its same-context response (sρ, Θ∗(sρ)) 
+
+is admissible and |Lfuse (s, Θ) −Lfuse (s, Θ∗(s)) | ≤ Lf ∥Θ−
+
+Θ∗(s)∥ on the comparison region. Then 
+
+Q(wρ) ≤ (Lf C0/ρ )4/3,
+
+max  
+
+> i
+
+Gi(wρ) ≤ (Lf C0/ρ )2/3, (53) 
+
+∥Θρ − Θ∗(sρ)∥ ≤ C0(Lf C0/ρ )1/3. (54) 
+
+The individual-gap and distance exponents are sharp over this class. 
+
+Here Lf bounds variation of the fused loss on the stated comparison region. The theorem concerns global penalized solutions, not training-iteration complexity or prediction accuracy. 17 Proof of Theorem 5. Let ¯wρ = ( sρ, Θ∗(sρ)) . The gaps van-ish at this admissible same-context response. Global opti-mality yields 
+
+ρQ (wρ) ≤ Lfuse ( ¯ wρ) − Lfuse (wρ)
+
+≤ Lf ∥Θρ − Θ∗(sρ)∥ ≤ Lf C0Q(wρ)1/4.
+
+If Q = 0 , all claims hold. Otherwise divide by Q1/4 to obtain Q ≤ (Lf C0/ρ )4/3. Each Gi ≤ √Q gives the gap bound, and substitution into Lemma 2 gives the distance bound. 
+
+Approximate global solutions. For a δ-global penalty minimizer, the comparison instead gives ρQ ≤ Lf C0Q1/4 +
+
+δ. Consequently, 
+
+Q(wρ) ≤ max {(2 Lf C0/ρ )4/3, 2δ/ρ }. (55) If Q exceeded both terms, each right-hand term in the preced-ing comparison would be smaller than ρQ/ 2, a contradiction. 
+
+A matching example. Take one scalar encoder, upper do-main θ ∈ [0 , 1] , lower loss L(u) = u2/2, and fused loss 
+
+Lfuse (θ) = ( θ − 1) 2/2. The conditional optimum is zero, 
+
+μ = 1 , and the fused loss is 1-Lipschitz on the upper domain. The penalized problem is 
+
+min 
+
+> θ∈[0 ,1]
+
+12 (θ − 1) 2 + ρ
+
+4 θ4.
+
+For ρ > 0, its unique minimizer lies in (0 , 1) and satisfies 
+
+θρ − 1 + ρθ 3 
+
+> ρ
+
+= 0 . Hence θρ → 0 and ρ1/3θρ → 1, giving 
+
+ρ2/3G(θρ) −→ 12 , ρ1/3|θρ| −→ 1.
+
+The gap and distance exponents are attained. This example also shows that a finite squared penalty need not enforce exact feasibility. For comparison, an arbitrary feasible point 
+
+w† and lower bound Lfuse ≥ finf give only ρQ (wρ) ≤
+
+Lfuse (w†)−finf , or an O(ρ−1/2) individual-gap bound. The sharper exponent uses the same-context comparison. 
+
+A.9. Auxiliary representation and value derivatives 
+
+Write w = ( s, Θ) , U = ( u1, . . . , u m) ∈ D , and [z]+ =max {z, 0}. For the representation below, define the penalty in (6) by the same expression for any p ≥ 1.
+
+Proposition 2 (Auxiliary representation) . For fixed w, non-negative ρi, p ≥ 1, and attained lower-level minima, 
+
+Φρ,p (w) = Lfuse (w) + max  
+
+> U∈D
+
+X
+
+> i
+
+ρi[Di(w, u i)] p
+
+> +
+
+,Di(w, u i) = Li(θi, s ) − Li(ui, s ).
+
+(56) 
+
+For p = 1 , the positive part may be omitted from this max-imization identity. For p = 2 , replacing the positive-part square with an unrestricted square is not equivalent in gen-eral. Proof of Proposition 2. For fixed w = ( s, Θ) , every admis-sible response satisfies 
+
+Li(θi, s ) − Li(ui, s ) ≤ Li(θi, s ) − vi(s) = Gi(w).
+
+Since Gi ≥ 0 and x 7 → [x]p 
+
+> +
+
+is nondecreasing for p ≥ 1,each term on the right of (56) is at most ρiGpi . Choosing a minimizing response for each modality attains equality. These choices can be made independently after s is fixed. For p = 1 , the same upper bound and attaining response hold without the positive part. For p = 2 , consider L(u) = u2
+
+and current θ = 0 . The exact squared gap is zero, whereas 
+
+sup u(0 −u2)2 = ∞. Thus an unrestricted squared difference does not give the desired value identity. 
+
+Differentiating the conditional value. A sufficient differentiable-envelope setting is locally uniform strong con-vexity in the response argument, a unique minimizing re-sponse, continuously differentiable losses, and suitable local boundedness of the response. Then 
+
+∇svi(s) = ∂sLi(bi(s), s ).
+
+The response argument is held fixed on the right. With 
+
+Ai(w) = Li(θi, s ) and Bi(w, u ) = Li(u, s ),
+
+∇Gi(w) = ∇Ai(w) − ∂wBi(w, b i(s)) ,
+
+which gives (7) on the shared-context block. Holding auxil-iary parameters fixed in the outer step therefore preserves ex-plicit head and mask derivatives. If responses are nonunique, a value function may be nondifferentiable; choosing an arbi-trary response does not automatically define its gradient. 
+
+A.10. Finite-response technical results 
+
+These results quantify approximation of the mathematical reference, not an empirical modality-capacity ranking. For a fixed objective and context, write 
+
+Di = Li(θi, s ) − Li(ui, s ),ei = Li(ui, s ) − vi(s), Gi = Di + ei.
+
+Here ei ≥ 0; if the response is non-worsening on this same objective, 0 ≤ Di ≤ Gi.
+
+Lemma 3 (Finite-step response error) . Let Li(·, s ) be μi-strongly convex and Λi-smooth on Rdi . Starting at u0 
+
+> i
+
+= θi,take T deterministic gradient steps with 0 < η i ≤ 1/Λi. For the last iterate, or the best iterate on that objective, 
+
+eTi ≤ (1 − μiηi)T Gi,
+
+[1 − (1 − μiηi)T ]Gi ≤ DTi ≤ Gi.
+
+Proof. Smoothness implies Li(ut+1  
+
+> i
+
+, s ) ≤ Li(uti, s ) − 
+
+> ηi
+> 2
+
+∥∇ Li(uti, s )∥2. Strong convexity gives ∥∇ Li(uti, s )∥2 ≥
+
+2μieti. Thus et+1  
+
+> i
+
+≤ (1 − μiηi)eti, with e0 
+
+> i
+
+= Gi. Iterate and use DTi = Gi − eTi . Selecting the best iterate on the same objective cannot increase the residual. 18 Without convexity, Λi-smoothness alone gives, for gi =
+
+∇Li(θi, s ),
+
+ηi(1 − Λiηi/2) ∥gi∥2
+
+≤ Li(θi, s ) − Li(θi − ηigi, s )
+
+≤ ηi(1 + Λ iηi/2) ∥gi∥2.
+
+This follows from the two-sided smoothness inequality. It concerns one loss decrease, not the gradient of a different regularizer. Set egi = ∇Ai − ∂wBi(w, u i) and d = ∇Lfuse +2 P 
+
+> i
+
+ρiDiegi.
+
+Proposition 3 (Finite-response gradient error) . Assume the differentiable-envelope setting above, μi-strong convexity in the response, Gi ≤ Gi, ∥egi∥ ≤ Hi, and Ci-Lipschitz dependence of ∂wBi(w, u ) on u. Then 
+
+∥d − ∇ Φρ, 2∥ ≤ 2 X
+
+> i
+
+ρi
+
+ Hiei + GiCi
+
+p2ei/μ i
+
+.
+
+Proof. For g∗ 
+
+> i
+
+= ∇Ai − ∂wBi(w, b i(s)) , strong convexity and Lipschitz continuity give ∥ui − bi(s)∥ ≤ p2ei/μ i and 
+
+∥egi − g∗ 
+
+> i
+
+∥ ≤ Ci
+
+p2ei/μ i. Now Diegi − Gig∗ 
+
+> i
+
+= −eiegi +
+
+Gi(egi − g∗ 
+
+> i
+
+). Take norms, use the bounds, multiply by 2ρi,and sum; the fused gradients cancel. These fixed-objective statements do not establish their assumptions for changing minibatches, momentum, or arbi-trary adaptive response selection. They are not required to interpret the validation curves as predictive observations. 
+
+## B. Additional experimental comparisons 
+
+Common feature readout. After checkpoint selection, we freeze the encoders and extract each input’s 512-dimensional feature before fusion. We fit a separate multinomial logistic classifier with an intercept to the unscaled training features for each modality and seed. We use an L2 penalty and L-BFGS with tolerance 10 −4. Validation macro-F1 selects 
+
+C ∈ { 0.01 , 0.1, 1, 10 }, breaking ties in favor of the smaller 
+
+C. We evaluate the selected classifier on the test split. 
+
+Prediction through the trained model. For the native single-input comparisons below, MIMO uses the trained auxiliary head for the available modality. BiCOM uses its shared fusion head and the learned placeholder for the absent modality. For each seed s we compute ws =min {F audio 1,s , F visual 1,s }. The lower-scoring input can differ between seeds and methods. 
+
+MIMO implementation and coefficient controls. The MIMO row in the main benchmark uses the original im-plementation. Two controls rerun the MIMO objective in BiCOM’s training program. The first uses the standard MIMO coefficients. The second selects coefficients on vali-dation data. The two choices yield identical checkpoints on CREMA-D and different checkpoints on Kinetics-Sounds. Table 4 reports each run under its own trained prediction heads. 
+
+Table 4. MIMO implementation and coefficient controls. Test macro-F1 (%), mean ± sample SD over five seeds. The controls use a common training program with standard or validation-selected coefficients. Weaker denotes the lower trained single-input score within each seed. Method Fused Video only Weaker 
+
+CREMA-D 
+
+MIMO 77 .27 ± 1.55 55 .87 ± 4.51 53 .70 ± 1.95 
+
+Standard control 76 .97 ± 0.84 56 .24 ± 3.61 54 .23 ± 2.10 
+
+Reselected control 76 .97 ± 0.84 56 .24 ± 3.61 54 .23 ± 2.10 
+
+BiCOM 78 .41 ± 1.37 65 .85 ± 1.47 60 .31 ± 1.35 
+
+Kinetics-Sounds 
+
+MIMO 63 .10 ± 0.93 47 .37 ± 2.86 40 .63 ± 1.68 
+
+Standard control 62 .61 ± 1.05 48 .41 ± 2.27 38 .98 ± 2.40 
+
+Reselected control 61 .68 ± 1.79 40 .64 ± 1.75 40 .24 ± 1.28 
+
+BiCOM 62 .42 ± 1.03 39 .83 ± 2.41 38 .75 ± 1.02 
+
+Against the control with validation-selected coefficients, BiCOM’s fused macro-F1 is higher by 1.44 points on CREMA-D (paired 95% CI [ −0.05 , 2.92]) and 0.75 on Kinetics-Sounds ([ −2.20 , 3.69]). On Kinetics-Sounds, the control with standard coefficients reaches 62.61 and BiCOM reaches 62.42. Table 5 gives the single-input comparisons under both coefficient choices. 
+
+Table 5. Single-input prediction relative to the MIMO controls. 
+
+Values are five-seed paired differences in test macro-F1 points, BiCOM minus control. The standard and reselected coefficients yield identical checkpoints on CREMA-D. Weaker denotes the lower modality score within a seed and readout. CREMA-D Kinetics-Sounds Readout Both Standard Reselected 
+
+Frozen linear probe 
+
+Audio +2 .20 +2 .63 −2.02 
+
+Visual +4 .90 −2.59 −0.11 
+
+Weaker +2 .20 +2 .63 −2.02 
+
+Trained single-input head 
+
+Audio +5 .35 +1 .46 −1.34 
+
+Visual +9 .61 −8.59 −0.81 
+
+Weaker +6 .08 −0.22 −1.49 
+
+Paired seed differences. Table 6 gives the weaker-input scores behind the paired CREMA-D comparison. BiCOM 19 improves on the standard-coefficient control in all five seeds, by 6.08 points on average (95% CI [2.48, 9.68], Holm-adjusted p = 0 .0187 ). For Kinetics-Sounds the correspond-ing difference is −0.22 points (95% CI [ −3.26 , 2.81]). Inter-vals use the five within-seed differences and a t distribution with four degrees of freedom. Within each dataset, Holm adjustment covers two comparisons of the lower-scoring modality against the standard-coefficient control, one using the linear probe and one using the trained prediction head. These intervals describe variation across training runs on a fixed split.               
+
+> Table 6. Weaker-input macro-F1 (%) on the 744 CREMA-D test clips. The control uses MIMO with standard coefficients in Bi-COM’s training program. Seed Control BiCOM 999 57.36 59.91 1000 55.00 59.28 1001 53.96 59.65 1002 52.91 62.66 1003 51.91 60.05 Mean 54.23 60.31
+
+Complete-input benchmark tests. For Table 3, we com-pare BiCOM with each of the seven baselines using two-sided tests and apply the Holm correction within each dataset. On CREMA-D, the paired tests favor BiCOM over OGM-GE and MLA at the 0.05 level. On Kinetics-Sounds, post hoc Welch tests using the updated five-run means and sample SDs favor BiCOM over Joint, OGM-GE, MLA and MLGM at that level. The comparisons with the top-scoring method on each dataset do not meet that threshold. The two-dataset average is descriptive. 
+
+B.1. Exploratory comparisons on seven tasks 
+
+Table 7 reports the earlier seven-task comparison between joint and bilevel training. The experiment recorded a pair of checkpoint scores per task without seed-level dispersion. The CREMA-D split here has 669 test clips, compared with 744 in the five-seed benchmark. Model selection for AV-MNIST is undocumented for these checkpoints. These scores describe the reported runs and are excluded from the two-dataset mean in Table 3. For UR-Funny, single-input macro-F1 changes from 45.35 to 57.85 for audio, from 53.23 to 57.63 for video, and from 59.73 to 61.91 for text. The 12.51-point audio difference and the 2.29-point fusion difference are computed before rounding.                           
+
+> Table 7. Earlier checkpoint comparisons. Fused test macro-F1 (%). Differences in percentage points use unrounded scores. Dataset Joint Bilevel Difference AV-MNIST 72.03 72.60 +0 .58
+> CREMA-D 56.08 68.77 +12 .69
+> UR-Funny 62.73 65.03 +2 .29
+> CMU-MOSEI 37.64 37.36 −0.28
+> CMU-MOSI 71.94 72.46 +0 .52
+> Kinetics-Sounds 47.55 55.33 +7 .78
+> RAVDESS 61.03 55.02 −6.02
+
+## C. Correctness sets for individual inputs 
+
+CREMA-D case study. For a given seed, let A be the clips classified correctly from audio alone and V those clas-sified correctly from video alone. The four counts in Table 8 partition the same 744 test clips. A clip in the intersection receives the correct emotion label from either stream on its own. The table gives the mean and sample standard devia-tion of each count across training seeds. Figure 1 displays the mean counts as areas. Identifying which specific clips changed status between methods would require matching their per-clip predictions.                                     
+
+> Table 8. CREMA-D test clips by correctness of the audio and video single-input predictions (mean ±sample SD, five seeds). Each model uses its own fusion head. MIMO uses the same checkpoints as the main benchmark. Correct from Joint MIMO BiCOM Audio only 228 .8±13 .0 199 .6±19 .4150 .2±4.2
+> Both separately 165 .8±23 .9 200 .4±18 .1 296 .6±10 .1
+> Video only 197 .6±17 .6 212 .4±14 .2 191 .4±18 .3
+> Neither 151 .8±9.6131 .6±9.4105 .8±9.6
+
+For this figure, the absent feature is replaced by the training-set mean for Joint and MIMO, and by the learned placeholder for BiCOM. For the trained single-input pre-dictions in Appendix B, MIMO uses its modality-specific auxiliary heads. 
+
+An earlier Kinetics example. Figure 4 shows one selected checkpoint per method on the 2,594 Kinetics IEMF31 test clips. Under Joint, 597 clips were correct from audio only, 144 from both inputs separately, and 577 from video only. The corresponding BiCOM counts were 604, 329, and 582. Both branches missed 1,276 clips under Joint and 1,079 under BiCOM. Both single-input accuracies therefore rose in this pair. Across five seeds, Table 4 shows that MIMO’s trained heads score higher than BiCOM on video alone and on the weaker input on Kinetics-Sounds. 20 Audio: solid outline Visual: dashed outline      
+
+> Normal BiCOM
+> Kinetics IEMF31 (N = 2,594)
+> 597 144 577
+> Neither correct: 1,276
+> 604 329 582
+> Neither correct: 1,079
+
+Figure 4. Single-input correctness sets on Kinetics IEMF31. Nor-mal denotes joint training. Circle areas and their intersection use a common scale. Each panel gives counts from one checkpoint on the same test clips. 
+
+## D. Fixed-head measurements and reference ab-lations 
+
+D.1. Common-budget encoder refit 
+
+We separately refit the audio and visual encoders for all eight methods under the same training budget. Each run uses a copy of one original encoder with its own fusion head, the remaining parameters and the missing-modality feature held fixed. A common stratified tenth of the original training split is reserved for evaluating cross-entropy. The update/holdout sample counts are 5,425/603 for CREMA-D and 11,965/1,330 for Kinetics-Sounds. For each learning rate ( 10 −4, 3 × 10 −4, 10 −3), we start from the same encoder and use SGD for two epochs with the same batch order, batch size 32, zero momentum and zero weight decay. Batch-normalization statistics in the copied encoder update during training and are fixed during evalu-ation. Candidate checkpoints include the starting encoder, every 100th update and the final iterate. The loss reduc-tion is the starting holdout cross-entropy minus the lowest holdout cross-entropy among these candidates. The hold-out examples were available during the original multimodal training. Table 9 shows the smallest absolute reduction for BiCOM in all four dataset–modality comparisons. The initial loss affects this comparison. On CREMA-D vision, Joint starts at 1.0663 and BiCOM at 0.0609. Relative to the starting loss within each seed, their mean reductions are 19.96% and 19.08%. BiCOM has the smallest relative reduction in three of four comparisons. MLGM has the smallest on CREMA-D vision. 
+
+Longer, single-checkpoint continuations. An earlier di-agnostic froze a selected BiCOM head and separately con-tinued each encoder. On CREMA-D, validation macro-F1 for audio started at 59.18, peaked at 63.06, and ended at 58.92 after 144 extra epochs. For video the corresponding 
+
+Table 9. Loss reduction found by refitting a single encoder. 
+
+Holdout cross-entropy reduction under each model’s fixed fusion head using a common budget (five-seed mean ± sample SD). The Kinetics-Sounds runs predate the updated complete-input bench-mark. Method Audio Visual 
+
+CREMA-D 
+
+Joint 0.1256 ± 0.0450 0.2122 ± 0.0606 
+
+Multi-Loss 0.0930 ± 0.0776 0.1336 ± 0.0697 
+
+MIMO 0.1540 ± 0.0685 0.1291 ± 0.0729 
+
+MLA 0.1101 ± 0.0736 0.1350 ± 0.0939 
+
+MMPareto 0.0688 ± 0.0788 0.0757 ± 0.0400 
+
+MLGM 0.1312 ± 0.0972 0.0505 ± 0.0222 
+
+OGM-GE 0.2801 ± 0.1762 0.2010 ± 0.1087 
+
+BiCOM 0.0078 ± 0.0144 0.0130 ± 0.0104 
+
+Kinetics-Sounds 
+
+Joint 0.3952 ± 0.0724 0.3021 ± 0.0941 
+
+Multi-Loss 0.3578 ± 0.1283 0.3241 ± 0.0923 
+
+MIMO 0.3458 ± 0.1782 0.2811 ± 0.1292 
+
+MLA 0.1849 ± 0.0571 0.2132 ± 0.0310 
+
+MMPareto 0.4311 ± 0.1282 0.3473 ± 0.0932 
+
+MLGM 0.4313 ± 0.1728 0.2989 ± 0.1192 
+
+OGM-GE 0.4325 ± 0.0579 0.3889 ± 0.0988 
+
+BiCOM 0.0987 ± 0.0345 0.1061 ± 0.0149 
+
+values were 65.59, 67.84, and 64.95 after 58 epochs. Both endpoints fell below their starting scores. The peaks describe intermediate validation performance at unequal horizons. 
+
+D.2. Fixed versus bilevel loss targets 
+
+We compare fixed single-modality loss targets with BiCOM’s bilevel target estimation to assess the benefit of adapting encoder training to the evolving fusion head. Both variants use the same training program, fusion architecture, learned missing-modality features, and log-sum-exp aggregation. In the fixed-target variant, the target losses are obtained from separately trained masked single-modality models and remain constant throughout multimodal training. In the bilevel-target variant, auxiliary encoders estimate the lowest attainable single-modality losses under the current shared fusion head, as described in Section 3. The bilevel variant also truncates negative estimated gaps at zero and differen-tiates the auxiliary losses with respect to the shared fusion parameters. Each variant selects its penalty coefficient using validation data. Thus, this comparison evaluates the com-bined effect of bilevel target estimation and its associated gap handling. As shown in Table 10, bilevel target estimation improves complete-input macro-F1 in all five paired runs on both datasets. The mean improvement over fixed targets is 2.74 points on CREMA-D and 2.12 points on Kinetics-Sounds, with paired 95% confidence intervals of [0 .66 , 4.81] and 21 Table 10. Fixed versus bilevel loss targets. Complete-input test macro-F1 (%), mean ± sample SD over five seeds. Both target variants use log-sum-exp aggregation; full BiCOM uses the squared penalty. Paired gains compare bilevel against fixed targets.                             
+
+> Method CREMA-D Kinetics-Sounds Fixed targets 71 .48 ±2.57 60 .05 ±0.45
+> Bilevel targets 74 .21 ±1.51 62 .17 ±0.91
+> Full BiCOM 78 .41 ±1.37 62 .42 ±1.03
+> Paired gain (pp) +2 .74 +2 .12
+> Paired 95% CI [0 .66 ,4.81] [1 .14 ,3.10]
+> Seeds improved 5/55/5
+
+[1 .14 , 3.10] , respectively. These results support adapting single-modality loss targets to the current fusion head rather than relying on fixed targets obtained before multimodal training. The full BiCOM model further uses the squared loss-gap penalty, evaluated separately in Section 4.6. 
+
+Seed-specific fixed targets. We additionally examine whether the comparison depends on how the fixed targets are obtained. For each initialization, we freeze the initial shared fusion head and missing-modality features, then train each encoder separately for 20 epochs. The lowest epoch-average training cross-entropy is used as its fixed target through-out subsequent multimodal training. Both the fixed-target control and the bilevel-target variant use log-sum-exp aggre-gation, with coefficients selected on validation data using seed 999. On Kinetics-Sounds, bilevel target estimation increases mean complete-input macro-F1 from 59.51 to 62.17, improv-ing all five paired runs ( +2 .65 points; 95% CI [0 .35 , 4.96] ). On CREMA-D, the corresponding improvement is from 73.08 to 74.21 ( +1 .14 points), with gains in three of five runs and a wider confidence interval ( [−2.30 , 4.57] ). These additional comparisons show consistent benefits on Kinetics-Sounds, while the improvement on CREMA-D is less con-clusive under seed-specific fixed targets. 
+
+## E. Five-dataset benchmark protocols and com-parisons 
+
+E.1. Model selection and training records 
+
+All methods were evaluated on a fixed test split for each task with seeds 999–1003. CREMA-D uses 6,028 training, 670 validation, and 744 test examples. Kinetics-Sounds uses the 31-class IEMF split with 13,295 training, 1,477 validation, and 2,594 test examples. The two original BiCOM models use AdamW, batch size 32 and a 20-epoch budget. The outer encoder and head learning rates are 3 × 10 −4 and 
+
+3 × 10 −5 on both datasets. The audio/video inner rates are 
+
+10 −4/(3 × 10 −4) on CREMA-D and 9 × 10 −5 for each stream on Kinetics-Sounds. CREMA-D uses five inner steps and penalty coefficient 1. Kinetics-Sounds uses one inner step and coefficient 3. Four Kinetics-Sounds baselines (Joint, Multi-Loss, MLGM and MIMO) use validation-reselected learning rates. The other three original baselines use their recorded common-rate runs. MOSI uses text and audio. We pool the original 1,283 training and 214 validation examples for stratified five-fold model selection grouped by source video. The 686 test examples are held out. Each method is then refit on the original training split for the median of its five selected epoch counts. For BiCOM the selected epochs are 19, 5, 3, 9 and 15, giving a final duration of nine epochs. UR-Funny uses audio, video and text. AV-MNIST uses ten digit classes and 54,000/6,000/10,000 examples in its training/validation/test splits. The complete-input comparison on MOSI, UR-Funny, and AV-MNIST uses 135 final models (nine methods, five seeds per dataset). On UR-Funny, Multi-Loss, MIMO, MLA, modality dropout, and BiCOM have newly trained models. Joint, MMPareto, MLGM, and OGM-GE use the five models per method from the earlier round of the same benchmark. These five-seed results are separate from the historical single-checkpoint comparisons. Tables 11 and 12 give the training settings and per-seed results. 
+
+E.2. Single-modality prediction analysis 
+
+To evaluate each frozen encoder, we fit a linear classifier to its unscaled training features and select C ∈ { 0.01 , 0.1, 1, 10 }
+
+by validation macro-F1. For the deployment comparison in Table 15, we select a trained head (fusion or modality-specific) for each model and seed by maximizing its min-imum validation macro-F1 across single-modality inputs. Ties favor the fusion head. We then evaluate that head on each single-modality test input and take the lowest score for the seed. BiCOM uses its auxiliary encoders only during training and has only the fusion head at deployment. 
+
+UR-Funny. With audio alone, BiCOM’s trained fusion head gains 19.56 points over Joint (Table 13). The gains are 2.88 points with video alone, 1.86 with text alone, and 2.82 with all three streams (Table 14). 
+
+AV-MNIST. With both inputs, BiCOM and MIMO achieve similar scores (72.14 vs. 72.07, Table 14). MIMO’s sep-arately trained audio head scores 41.91 with audio alone. Table 13 shows that BiCOM’s frozen audio probe leads MIMO’s by only 0.35 points (42.30 vs. 41.95), whereas its trained fusion head leads by 10.73 points on the same input (42.19 vs. 31.46). The two audio encoders therefore support similar linear-probe performance, while the trained fusion heads differ in how effectively they use audio alone. 
+
+E.3. Mixed-input evaluation and paired tests 
+
+For the mixed-input condition we draw ⌊N/ 2⌋ out of N test examples without replacement (mask seed 0), then choose one of their modalities uniformly for removal. The other 22 Table 11. Model selection on the three additional benchmarks. Learning rates are shown as encoder/head in units of 10 −5. The last three columns count search or reference training runs separately from the five final models per method. Each MOSI candidate accounts for five folds. Encoder/head learning rates MOSI Search/reference runs Method MOSI UR-Funny AV-MNIST fixed epoch MOSI UR-Funny AV-MNIST Joint 10/10 10/1 10/1 10 25 1 3Multi-Loss 5/0.5 5/5 30/3 8 25 6 3MIMO 10/1 5/5 10/1 12 25 6 5MLA 10/1 20/20 30/3 11 15 6 3MMPareto 10/1 10/1 10/1 11 15 1 3MLGM 5/0.5 10/1 10/1 6 25 1 3OGM-GE 10/1 10/1 100/10 12 15 1 3Modality dropout 10/1 10/1 30/3 7 30 6 6
+
+BiCOM 10/1 1/1 10/1 9 30 8 5
+
+For BiCOM, T = 1 throughout these three benchmarks. The penalty weights are 3, 10 , and 20 for MOSI, UR-Funny, and AV-MNIST, respectively. Inner learning rates in the same units as the table are 300 /3 (audio/text) on MOSI, 10 /30 /3 (audio/video/text) on UR-Funny, and 10 /10 (audio/video) on AV-MNIST. Modality dropout uses p = 0 .5, 0.3, 0.5, respectively. For UR-Funny and AV-MNIST these dropout settings had the highest validation score in the six-candidate grid. MIMO uses λ = 10 with μ = 0 .01 , 0.5, 0.2, respectively. Multi-Loss uses λ = 1 , MLA uses α = 0 .001 , MMPareto uses γ = 1 .5, MLGM uses α = 0 .8 and βmax = 2 , and OGM-GE uses α = 0 .5.
+
+Table 12. Complete-input test macro-F1 by training seed (%).                                                                                                                                                         
+
+> MOSI UR-Funny AV-MNIST Method 999 1000 1001 1002 1003 999 1000 1001 1002 1003 999 1000 1001 1002 1003 Joint 70.70 70.97 69.76 69.04 67.49 61.91 61.28 59.91 63.23 60.90 71.87 71.65 71.40 71.49 71.99 Multi-Loss 65.61 67.39 71.01 70.56 71.54 61.32 59.68 61.55 63.93 63.62 72.16 72.06 71.62 71.82 72.38 MIMO 67.62 67.40 67.96 70.30 70.12 62.25 61.38 60.81 63.71 65.40 71.98 72.29 72.26 71.79 72.06 MLA 70.68 69.21 60.43 69.68 61.90 60.95 60.49 59.39 61.00 62.05 70.37 70.46 70.66 70.22 70.31 MMPareto 69.51 71.43 65.98 66.00 72.43 60.59 61.54 61.30 60.62 62.90 72.14 72.01 71.67 72.01 72.23 MLGM 68.86 73.08 69.65 71.32 71.39 62.15 62.24 61.33 62.47 59.89 71.98 72.03 71.51 71.67 72.17 OGM-GE 70.09 68.29 69.58 68.86 71.17 62.26 62.08 61.00 63.87 60.67 72.06 71.94 72.41 71.70 72.45 Modality dropout 71.18 70.27 67.39 70.92 72.11 60.94 60.93 62.55 60.47 61.68 71.73 72.18 71.94 71.77 72.02
+> BiCOM 70.51 72.41 70.57 69.96 69.93 63.85 64.44 63.47 64.91 64.64 72.31 72.57 71.96 71.63 72.24
+
+Table 13. Single-input prediction by readout. Test macro-F1 (%), reported as mean ± sample SD over five seeds. Fusion heads receive only the indicated input. Linear probes use frozen audio features. 
+
+CREMA-D UR-Funny, audio AV-MNIST, audio Method Fusion, audio Fusion, video Fusion head Linear probe Fusion head Linear probe Joint 51 .43 ± 2.02 46 .89 ± 2.55 33 .39 ± 0.32 51 .79 ± 10 .75 36 .96 ± 1.90 41 .82 ± 0.16 
+
+Multi-Loss 53 .81 ± 3.82 57 .72 ± 3.49 52 .85 ± 3.80 60 .66 ± 0.79 34 .84 ± 3.71 42 .31 ± 0.27 
+
+MIMO 51 .76 ± 1.72 54 .56 ± 3.69 53 .77 ± 2.41 60 .43 ± 1.06 31 .46 ± 0.77 41 .95 ± 0.21 
+
+MLA 53 .38 ± 3.37 55 .93 ± 3.50 33 .39 ± 0.32 50 .52 ± 8.55 39 .65 ± 0.82 42 .08 ± 0.14 
+
+MMPareto 55 .78 ± 2.01 60 .02 ± 2.40 34 .65 ± 2.94 57 .01 ± 1.21 36 .89 ± 2.49 41 .85 ± 0.23 
+
+MLGM 49 .71 ± 5.74 59 .18 ± 3.84 43 .89 ± 10 .29 58 .20 ± 2.06 35 .89 ± 2.83 41 .76 ± 0.39 
+
+OGM-GE 47 .23 ± 3.61 45 .66 ± 2.25 35 .25 ± 2.13 58 .88 ± 0.74 33 .50 ± 2.26 42 .01 ± 0.50 
+
+Modality dropout 54 .44 ± 4.83 57 .10 ± 1.10 34 .27 ± 2.13 58 .46 ± 2.56 42 .00 ± 0.22 42 .09 ± 0.33 
+
+BiCOM 60 .31 ± 1.35 65 .85 ± 1.47 52 .95 ± 3.46 60 .63 ± 0.93 42 .19 ± 0.33 42 .30 ± 0.19 
+
+examples retain all inputs. The same sample and modality assignments are used for every method and training seed within a dataset. We compute a single macro-F1 over all 
+
+N predictions. For UR-Funny two streams remain in each affected clip. BiCOM and modality dropout use their learned missing-stream features. The other methods use training-set mean features for missing streams. MLA retains its trained shared head and entropy-weighted fusion. Paired intervals and two-sided t-tests use the five within-seed differences (BiCOM minus the baseline), with four degrees of freedom. The intervals characterize training-seed variability on the fixed test splits. A higher mean alone does 23 Table 14. Fusion-head performance under different input settings on UR-Funny and AV-MNIST. Scores are mean test macro-F1 (%) over five seeds. In the half-missing setting, one modality is removed from half of the test examples. Gains are computed from unrounded scores and reported in percentage points. 
+
+UR-Funny AV-MNIST Method All three Video only Text only Both inputs Half missing Joint 61.45 52.74 61.49 71.68 61.85 MIMO 62.71 51.75 60.94 72.07 61.53 
+
+BiCOM 64.26 55.62 63.35 72.14 63.02 BiCOM − Joint BiCOM − MIMO Gain (pp) +2 .82 +2 .88 +1 .86 +0 .07 +1 .49 
+
+Table 15. Prediction from the lowest-scoring modality. Each entry is the five-seed mean ± sample SD of the per-seed minimum test macro-F1 (%) across single-modality inputs. Panel A uses the validation-selected trained head. Panel B uses a separate linear probe for each frozen encoder. 
+
+Method CREMA-D Kinetics-Sounds MOSI UR-Funny AV-MNIST 
+
+A. Validation-selected trained readout 
+
+Joint 46 .89 ± 2.55 30 .65 ± 1.76 30 .92 ± 0.00 33 .39 ± 0.32 36 .96 ± 1.90 
+
+Multi-Loss 55 .32 ± 2.50 39 .26 ± 0.71 33 .91 ± 4.87 53 .74 ± 1.19 42 .19 ± 0.36 
+
+MIMO 53 .70 ± 1.95 40 .63 ± 1.68 30 .92 ± 0.00 54 .88 ± 2.15 41 .91 ± 0.28 
+
+MLA 53 .98 ± 3.27 40 .69 ± 1.45 30 .92 ± 0.00 33 .27 ± 0.32 42 .08 ± 0.21 
+
+MMPareto 55 .56 ± 2.17 39 .75 ± 0.46 30 .92 ± 0.00 37 .36 ± 6.83 41 .94 ± 0.30 
+
+MLGM 54 .55 ± 4.25 39 .34 ± 0.93 30 .92 ± 0.00 46 .03 ± 9.70 41 .64 ± 0.25 
+
+OGM-GE 44 .62 ± 1.51 31 .35 ± 1.58 32 .78 ± 2.56 35 .25 ± 2.13 33 .50 ± 2.26 
+
+Modality dropout 53 .65 ± 4.17 37 .70 ± 1.53 31 .85 ± 2.09 34 .27 ± 2.13 42 .00 ± 0.22 
+
+BiCOM 60 .31 ± 1.35 38 .75 ± 1.02 30 .92 ± 0.00 52 .37 ± 3.23 42 .19 ± 0.33 
+
+B. Linear probes on frozen encoders 
+
+Joint 55 .17 ± 1.99 40 .60 ± 1.18 35 .28 ± 2.65 51 .28 ± 10 .31 41 .82 ± 0.16 
+
+Multi-Loss 58 .57 ± 1.67 43 .46 ± 2.17 44 .97 ± 1.88 57 .85 ± 0.56 42 .31 ± 0.27 
+
+MIMO 58 .40 ± 1.29 41 .77 ± 1.14 30 .92 ± 0.00 57 .75 ± 0.49 41 .95 ± 0.21 
+
+MLA 58 .83 ± 1.13 42 .94 ± 1.15 37 .91 ± 1.49 50 .52 ± 8.55 42 .08 ± 0.14 
+
+MMPareto 58 .63 ± 1.26 44 .11 ± 1.22 33 .47 ± 2.36 56 .99 ± 1.18 41 .85 ± 0.23 
+
+MLGM 59 .33 ± 1.22 43 .35 ± 1.49 44 .33 ± 1.18 57 .10 ± 1.02 41 .76 ± 0.39 
+
+OGM-GE 55 .78 ± 2.10 40 .27 ± 1.15 34 .50 ± 3.60 57 .97 ± 0.28 42 .01 ± 0.50 
+
+Modality dropout 58 .39 ± 2.41 42 .30 ± 1.29 31 .50 ± 1.31 57 .22 ± 1.26 42 .09 ± 0.33 
+
+BiCOM 60 .38 ± 1.59 43 .55 ± 1.52 34 .29 ± 3.13 57 .81 ± 0.49 42 .30 ± 0.19 
+
+not establish separation from the runner-up. For complete inputs, we apply Holm correction over the seven original baselines within each of the three additional datasets and report the modality-dropout comparison separately without adjustment. For half-missing inputs, the correction covers all eight baselines within each of the five datasets (Table 16). 24 Table 16. Paired comparisons against BiCOM. Bold entries have Holm-adjusted p < 0.05 . The last row reports the unadjusted complete-input comparisons with modality dropout. 
+
+Complete inputs, Holm p One stream removed in half the examples, Holm p
+
+Baseline MOSI UR-Funny AV-MNIST CREMA-D Kinetics-Sounds MOSI UR-Funny AV-MNIST Joint .4572 .01602 .157 .002486 .01504 1 .1243 .006584 
+
+Multi-Loss 1 .06362 1 .03333 .006394 1 .1243 .006584 
+
+MIMO .636 .08162 1 .02499 .4432 1 .1243 .004238 
+
+MLA .636 .002435 .002788 .01017 .4432 1 .01421 .006584 
+
+MMPareto 1 .01602 1 .05131 .06738 1 .00204 .006584 
+
+MLGM 1 .0321 .3578 .101 .04639 1 .1118 .002714 
+
+OGM-GE 1 .0321 1 .002126 .02582 1 .1243 .01092 
+
+Modality dropout — — — .03333 .08825 1 .1243 .09315 
+
+Complete-input modality dropout (unadjusted) MOSI p = .7773 , UR-Funny p = .006838 , AV-MNIST p = .1637 .
+
+25

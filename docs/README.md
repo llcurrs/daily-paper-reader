@@ -1,46 +1,115 @@
-<div class="dpr-home-notice-card">
-  <h3 class="dpr-home-notice-title">🚀 Start Here</h3>
-  <ul class="dpr-home-notice-list">
-    <li><a href="#/tutorial/README">使用教程</a></li>
-  </ul>
+<div class="dpr-home-notice-card dpr-home-panel">
+  <div class="dpr-home-notice-header dpr-home-panel-header">
+    <h3 class="dpr-home-notice-title">公告与更新</h3>
+    <a class="dpr-home-notice-tutorial" href="#/tutorial/README">使用教程 <span aria-hidden="true">›</span></a>
+  </div>
+  <div class="dpr-home-notice-entry">
+    <time class="dpr-home-notice-date" datetime="2026-12-01">12.01</time>
+    <div>
+      <strong class="dpr-home-notice-entry-title">精读生成容错升级，拦截「假绿」空壳发布</strong>
+      <span class="dpr-home-notice-entry-summary">修复 Summary 模型配置异常导致任务报绿但精读全文 0 篇生成的故障：新增向 Step 4 可用密钥/模型的自动回退，未产出精读正文的论文将真实降级至速读区，并在全批精读生成失败时报错拦截，不再静默发布空壳精读。</span>
+    </div>
+  </div>
+  <div class="dpr-home-notice-entry">
+    <time class="dpr-home-notice-date" datetime="2026-11-30">11.30</time>
+    <div>
+      <strong class="dpr-home-notice-entry-title">论文页 AI 对话优化：思考过程可折叠、回复不再被遮挡</strong>
+      <span class="dpr-home-notice-entry-summary">修复思考过程无法折叠的问题，点击按钮或标题栏即可展开/收起，正文开始输出时自动折叠思考块；动态适配底部输入框高度并修复自动跟随滚动，流式回答不再被底部对话框挡住。</span>
+    </div>
+  </div>
+  <div class="dpr-home-notice-entry">
+    <time class="dpr-home-notice-date" datetime="2026-11-27">11.27</time>
+    <div>
+      <strong class="dpr-home-notice-entry-title">侧边栏动效、未读筛选与阅读页/大礼包导读全面升级</strong>
+      <span class="dpr-home-notice-entry-summary">修复「全部/未读」切换与远端已读同步；日报与会议支持整行折叠动效及日报标题吸底可见，论文条目新增 Arxiv/会议年份徽标并支持搜索；同步升级大礼包三阶段导读、顶会优先排序及论文页排版与日报看板样式。</span>
+    </div>
+  </div>
+  <div class="dpr-home-site-stats" data-dpr-site-stats hidden aria-live="polite">
+    <span>今天有 <strong class="dpr-home-site-stat-value" data-dpr-daily-readers>--</strong> 人在看论文</span>
+    <span class="dpr-home-site-stat-separator" aria-hidden="true">·</span>
+    <span>昨天有 <strong class="dpr-home-site-stat-value" data-dpr-yesterday-readers>--</strong> 人在看论文</span>
+    <span class="dpr-home-site-stat-separator" aria-hidden="true">·</span>
+    <span>已有 <strong class="dpr-home-site-stat-value" data-dpr-fork-count>--</strong> 人加入 Daily Paper Reader</span>
+    <span class="dpr-home-history">
+      <button type="button" class="dpr-home-history-trigger" data-dpr-history-trigger aria-label="查看最近 14 天阅读趋势"><span aria-hidden="true">🔍</span></button>
+      <span class="dpr-home-history-popover" data-dpr-history-popover role="tooltip">
+        <span class="dpr-home-history-header">近 14 天阅读趋势</span>
+        <span class="dpr-home-history-meta">
+          <span data-dpr-history-range>--</span>
+          <span>峰值 <strong data-dpr-history-peak>--</strong></span>
+        </span>
+        <span class="dpr-home-history-chart" data-dpr-history-chart></span>
+      </span>
+    </span>
+  </div>
 </div>
 
-## 每次日报
-- 最新运行日期：2026-10-09
-- 运行时间：2026-10-09 00:25:05 UTC
-- 运行状态：成功
-- 本次总论文数：5
-- 精读区：1
-- 速读区：4
+<div class="dpr-home-dashboard-grid">
+<section class="dpr-home-dashboard-card dpr-home-report-card">
+  <div class="dpr-home-dashboard-header">
+    <div>
+      <span class="dpr-home-dashboard-kicker">2026-11-08 ~ 2026-12-07</span>
+      <h3 class="dpr-home-dashboard-title">今日汇总</h3>
+    </div>
+    <strong class="dpr-home-dashboard-count">共 12 篇</strong>
+  </div>
+  <dl class="dpr-home-dashboard-stats">
+    <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>6</dd></div>
+  </dl>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-07 09:11:23 UTC<br>状态：成功</p>
+</section>
+<section class="dpr-home-dashboard-card dpr-home-brief-card">
+  <div class="dpr-home-dashboard-header">
+    <div>
+      <span class="dpr-home-dashboard-kicker">合并后生成</span>
+      <h3 class="dpr-home-dashboard-title">今日简报</h3>
+    </div>
+    <strong class="dpr-home-dashboard-count">AI</strong>
+  </div>
+  <div class="dpr-home-dashboard-body">
+<p>本期共梳理12篇多模态方向新论文，精读6篇、速读6篇，重点集中在缺失模态下的多模态学习与情感分析。</p>
+<p>最值得看的是“缺失模态多模态情感分析”这一方向：分层语义学习与融合条件单模态学习两篇均获10.0分，从评分看，“用单模态补全、条件化融合”是当前较受认可的思路。</p>
+<p>普通读者可先读这两篇10分论文的方法部分，再快速浏览7分的推荐系统与生理信号预训练速读，判断是否贴合自己的应用场景。</p>
+  </div>
+</section>
+<section class="dpr-home-dashboard-card dpr-home-deep-card">
+  <div class="dpr-home-dashboard-header">
+    <div>
+      <span class="dpr-home-dashboard-kicker">今日累计</span>
+      <h3 class="dpr-home-dashboard-title">精读推荐</h3>
+    </div>
+    <strong class="dpr-home-dashboard-count">6 篇</strong>
+  </div>
+  <div class="dpr-home-dashboard-body">
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Hierarchical Semantic Learning for Multimodal Sentiment Analysis with Missing Modalities">Hierarchical Semantic Learning for Multimodal Sentiment Analysis with Missing Modalities</span></li><li><span class="dpr-home-dashboard-paper-title" title="Fusion-Conditioned Unimodal Learning Improves Multimodal Performance with Missing Modalities">Fusion-Conditioned Unimodal Learning Improves Multimodal Performance with Missing Modalities</span></li><li><span class="dpr-home-dashboard-paper-title" title="Conditional Diffusion-Based Proxy Representation Recovery for BCVA Prediction with Missing SLO Modality">Conditional Diffusion-Based Proxy Representation Recovery for BCVA Prediction with Missing SLO Modality</span></li></ul>
+  </div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">missing-mm <strong>6</strong></span></div>
+</section>
+<section class="dpr-home-dashboard-card dpr-home-skim-card">
+  <div class="dpr-home-dashboard-header">
+    <div>
+      <span class="dpr-home-dashboard-kicker">今日累计</span>
+      <h3 class="dpr-home-dashboard-title">速读推荐</h3>
+    </div>
+    <strong class="dpr-home-dashboard-count">6 篇</strong>
+  </div>
+  <div class="dpr-home-dashboard-body">
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="CONCORD-Rec: Catalog-Conditioned Modality Utility for Semantic-ID Diffusion Recommendation">CONCORD-Rec: Catalog-Conditioned Modality Utility for Semantic-ID Diffusion Recommendation</span></li><li><span class="dpr-home-dashboard-paper-title" title="LingSante-Pulse: Unified Physiological Pretraining through Random-Feature Prediction and Cross-Modal Alignment">LingSante-Pulse: Unified Physiological Pretraining through Random-Feature Prediction and Cross-Modal Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Learning Multimodal Representations from Partially Paired, Small-Scale Data">Learning Multimodal Representations from Partially Paired, Small-Scale Data</span></li></ul>
+  </div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">missing-mm <strong>6</strong></span></div>
+</section>
+</div>
 
-### 今日简报（AI）
-今日精选 5 篇，精读 SAR-EO 基础模型语义监督新作 SAREO-FM（8.0 分），速读覆盖红外-可见光融合、空中多模态数据集与音视频识别。最值得看的是 SAR-EO 基础模型的解耦语义监督思路，以及 CRT-HMAR 用因果需求追踪调控多智能体图像融合。普通读者可先读精读篇了解遥感基础模型进展，再按需挑一篇速读拓展视野。
-- 详情：[/202610/09/README](/202610/09/README)
-
-### 精读区论文标签
-1. [SAREO-FM: Decoupled Semantic Supervision for SAR-EO Foundation Models](/202610/09/2610.09317v1-sareo-fm-decoupled-semantic-supervision-for-sar-eo-foundation-models)  
-   标签：评分：8.0/10、query:multi-modal
-   evidence：SAR与光学遥感多模态基础模型融合
-
-### 速读区论文标签
-1. [CRT-HMAR: Causal Requirement Tracing-Guided Hierarchical Multi-Agent Regulation for Open-Task-Aware Infrared-Visible Image Fusion](/202610/09/2610.09330v1-crt-hmar-causal-requirement-tracing-guided-hierarchical-multi-agent-regulation-for-open-task-aware-infrared-visible-image-fusion)  
-   标签：评分：7.0/10、query:multi-modal
-   evidence：红外与可见光图像融合，整合互补多模态信息
-2. [MultiFly: A Real-World Multimodal Aerial Dataset with Annotation-Efficient Label Transfer and Cross-Modal Semantic Consistency](/202610/09/2610.10359v1-multifly-a-real-world-multimodal-aerial-dataset-with-annotation-efficient-label-transfer-and-cross-modal-semantic-consistency)  
-   标签：评分：7.0/10、query:multi-modal
-   evidence：融合RGB热成像LiDAR雷达多传感器的遥感数据集
-3. [MacJEPA: Missingness-Robust Audio-Visual Recognition from Untrimmed Egocentric Videos](/202610/09/2610.08192v1-macjepa-missingness-robust-audio-visual-recognition-from-untrimmed-egocentric-videos)  
-   标签：评分：6.0/10、query:multi-modal
-   evidence：面向模态缺失的鲁棒视听识别
-4. [Shared Geometry As A Rosetta Stone: Cross-Modal Alignment Without Paired Data](/202610/09/2610.09411v1-shared-geometry-as-a-rosetta-stone-cross-modal-alignment-without-paired-data)  
-   标签：评分：6.0/10、query:multi-modal
-   evidence：无配对数据的跨模态对齐
-
-
-<div class="dpr-home-promo-card">
-  <h3 class="dpr-home-promo-title">💬 社区与支持</h3>
-  <ul class="dpr-home-promo-list">
-    <li>欢迎 Star / Fork / Issue / PR</li>
-    <li>QQ群：583867967（欢迎交流，已有：1151人）</li>
-  </ul>
+<div class="dpr-home-promo-card dpr-home-panel">
+  <div class="dpr-home-panel-header">
+    <h3 class="dpr-home-promo-title">社区与支持</h3>
+  </div>
+  <p class="dpr-home-promo-copy">欢迎通过 Star、Fork、Issue 或 PR 一起完善 Daily Paper Reader。</p>
+  <div class="dpr-home-promo-meta">
+    <span>QQ群 <strong>583867967</strong></span>
+    <span class="dpr-home-promo-separator" aria-hidden="true">·</span>
+    <span>已有 <strong>1,641</strong> 人参与交流</span>
+  </div>
 </div>
