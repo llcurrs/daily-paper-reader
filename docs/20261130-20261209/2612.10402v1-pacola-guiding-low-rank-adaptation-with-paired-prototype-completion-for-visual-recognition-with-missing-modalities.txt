@@ -1,0 +1,3291 @@
+PaCoLA: Guiding Low-Rank Adaptation with Paired-Prototype Completion for
+Visual Recognition with Missing Modalities
+Yuqi Ji1, Junjie Ke2, Kaifan Zhang1, Jun Liu1,
+Bo Han3, Lihuo He1∗, Yu Zheng4, Jie Li1, Sicheng Zhao5
+1 School of Electronic Engineering, Xidian University, Xi’an 710071, China,
+2 School of Software, Tsinghua University, Beijing 100084, China,
+3 Research Center for Generalized Functional Safety, Songshan Laboratory, Zhengzhou 450000, China,
+4 School of Cyber Engineering, Xidian University, Xi’an 710071, China,
+5 Department of Psychological and Cognitive Sciences, Tsinghua University, Beijing 100084, China,
+jyq@stu.xidian.edu.cn, lhhe@mail.xidian.edu.cn
+Abstract
+Pretrained vision-language models (VLMs) align images and
+text within a shared feature space to exploit complementary
+cues, yet their downstream recognition performance degrades
+under missing-modality conditions in real-world scenarios.
+Although existing methods encode cross-modal knowledge
+into shared reconstruction or adaptation parameters, they
+rarely retain paired correspondences from complete-modality
+samples for sample-adaptive recovery. To address this limita-
+tion, we propose PaCoLA, a low-rank adaptation framework
+that leverages paired prototypes for missing-modality recogni-
+tion. The Complete-to-Missing Prototype Bank (C2MPB) first
+clusters complete-modality samples into paired visual–textual
+prototypes to preserve diverse local correspondences. The
+missing-modality samples then retrieve relevant prototype
+pairs and aggregate their counterpart prototypes for sample-
+adaptive modality completion. To preserve recognition con-
+sistency after modality completion, Counterfactual Modality
+Calibration (CMC) constructs artificial missing cases and cali-
+brates their completed predictions through original-prediction
+consistency and ground-truth supervision. Shared-Specific
+Branch Decoupling (SSBD) further leverages retrieval sim-
+ilarities to promote semantic compactness in modality-shared
+responses while decoupling them from modality-specific
+ones, clarifying branch roles and enabling more effective use
+of the low-rank adaptation space. Extensive experiments on
+three representative datasets under diverse missing-modality
+settings demonstrate the effectiveness of PaCoLA. The code
+is available at https://github.com/Jandsome/PaCoLA.
+Introduction
+Pretrained vision-language models (VLMs) have demon-
+strated
+remarkable
+capabilities
+across
+visual
+recogni-
+tion (Wei et al. 2023), cross-modal retrieval (Ma et al. 2022a),
+image-text reasoning (Basu et al. 2024; Jiang et al. 2024), and
+multimodal understanding (Kim et al. 2024). Representative
+models such as CLIP (Radford et al. 2021), ALIGN (Jia
+et al. 2021), BLIP-2 (Li et al. 2023), and InternVL (Chen
+et al. 2024) learn transferable cross-modal representations
+from large collections of paired image-text data. In practice,
+however, visual and textual inputs are not always jointly avail-
+able because of acquisition failures, privacy restrictions, and
+∗Corresponding author.
+Complete 
+(a) Cross-Modal Mapping
+(b) Paired-Prototype Completion (Ours)
+...
+“steak”
+“pie”
+“pie”
+ Paired-Prototype Bank
+Text
+missing
+�1
+�2
+�1
+�2
+Fusion
+Supervision
+“burger”
+Vision 
+Encoder
+Recovered
+Text Feature
+Real
+Text Feature
+Mapping
+Text 
+Encoder
+Vision 
+Encoder
+“burger”
+Pseudo-Complete
+Feature
+Complete 
+Figure 1: (a) Complete-modality samples supervise a cross-
+modal mapping for missing-feature recovery. (b) Our method
+organizes them into paired prototypes and aggregates rele-
+vant counterpart prototypes for missing-feature recovery.
+incomplete annotations (Ma et al. 2022b; Hu et al. 2024).
+When missing-modality samples are involved in VLM train-
+ing, cross-modal complementarity is weakened and substan-
+tially degrades downstream visual recognition performance.
+Conventional methods improve missing-modality robustness
+through representation alignment (Wang et al. 2023; Zhang,
+Doughty, and Snoek 2023), multimodal fusion (Ma et al.
+2022b), and feature reconstruction (Ma et al. 2021; Woo et al.
+2023; Zhao, Li, and Jin 2021). Parameter-efficient fine-tuning
+(PEFT) methods adapt pretrained VLMs with missing-aware
+prompts (Lee et al. 2023; Hu et al. 2024; Zhang et al. 2025;
+Zhao et al. 2025). Beyond prompt tuning, MoRA (Zhao et al.
+2026) introduces modality-shared and modality-specific low-
+rank branches to model cross-modal interaction.
+Despite these advances, adapting VLMs to visual recog-
+nition with missing modalities still faces two challenges.
+First, existing methods typically use complete-modality sam-
+ples to learn a cross-modal mapping (Ma et al. 2021; Woo
+et al. 2023; Zhao, Li, and Jin 2021), rather than retaining
+their visual-textual correspondence as references for indi-
+vidual missing-modality samples. As shown in Fig. 1 (a),
+cross-modal mapping methods encode paired relations into
+a global mapping, which may overlook local correspon-
+dence under intra-class variation. Second, structural sep-
+aration alone is insufficient to establish distinct semantic
+arXiv:2612.10402v1  [cs.CV]  7 Dec 2026
+
+
+roles for the modality-shared and modality-specific branches.
+Without explicit constraints, the shared branch may capture
+modality-dependent information (Hazarika, Zimmermann,
+and Poria 2020), while the two branches may converge toward
+overlapping discriminative directions, limiting the effective
+utilization of the low-rank adaptation space.
+To address these challenges, we propose PaCoLA, which
+guides low-rank adaptation with paired-prototype comple-
+tion for visual recognition with missing modalities. Pa-
+CoLA retains a frozen CLIP backbone and optimizes only
+the inserted low-rank adaptation modules and classification
+head. As shown in Fig. 1 (b), PaCoLA uses the Complete-
+to-Missing Prototype Bank (C2MPB) to fully organize
+complete-modality samples into local prototype pairs. Each
+missing-modality sample retrieves relevant pairs through its
+available modality and aggregates their counterpart proto-
+types to estimate the missing features. The resulting pseudo-
+complete features allow missing-modality samples to adap-
+tively recover missing semantics from references matched to
+their available modality. Since retrieval similarity alone can-
+not verify whether the pseudo-complete features preserve
+the complete-modality recognition behavior, Counterfactual
+Modality Calibration (CMC) artificially masks complete-
+modality samples and calibrates their completed predictions
+using the original predictions and ground-truth labels. The
+retrieval similarities further provide semantic reliability for
+Shared-Specific Branch Decoupling (SSBD). SSBD com-
+bines complete-modality samples with reliability-weighted
+missing-modality samples to promote class-wise compact-
+ness of modality-shared responses, while response separa-
+tion reduces their directional overlap with modality-specific
+responses. During inference, the auxiliary prediction pro-
+duced from the pseudo-complete features is fused with the
+main prediction, transferring recovered missing-modality se-
+mantics into the final decision.
+Extensive experiments on MM-IMDb (Arevalo et al.
+2017),
+Food-101
+(Wang
+et
+al.
+2015),
+and
+Hateful
+Memes (Kiela et al. 2020) show that PaCoLA achieves the
+best performance among the compared PEFT methods across
+all 27 evaluated missing-modality settings, with maximum
+improvements of 2.41 F1-Macro, 0.92 Accuracy, and 1.98
+AUROC points, respectively.
+Our main contributions are summarized as follows:
+• We propose PaCoLA, which retrieves paired prototypes
+from complete-modality samples through the available
+modality for sample-adaptive completion and calibrates
+resulting predictions to preserve recognition consistency.
+• PaCoLA strengthens intra-class semantic consistency in
+the modality-shared branch while decoupling it from the
+modality-specific branch, promoting stable shared seman-
+tics and reducing redundancy in the low-rank space.
+• Extensive experiments on three image-text benchmarks
+demonstrate that PaCoLA achieves the best performance
+among the compared PEFT methods across all missing-
+modality settings.
+Related Work
+Multimodal Learning With Missing Modalities
+Multimodal models exploit complementary information
+across modalities but often degrade when some inputs are
+unavailable in practice (Li and Tang 2026). Early stud-
+ies focus on robust representation learning and feature re-
+construction. ShaSpec (Wang et al. 2023) employs aux-
+iliary distribution alignment to accommodate missing in-
+puts. UMI (Zhang, Doughty, and Snoek 2023) maps het-
+erogeneous modalities into a common interaction space.
+Reconstruction-based methods (Woo et al. 2023; Zhao, Li,
+and Jin 2021) learn cross-modal mappings to estimate miss-
+ing representations. Recent studies adapt pretrained vision-
+language models through prompt learning. MMP (Lee et al.
+2023) introduces missing-aware prompts to encode differ-
+ent modality-availability conditions. Following this direc-
+tion, DCP (Hu et al. 2024) strengthens the correlations be-
+tween deep prompts and multimodal features. SyP (Zhang
+et al. 2025) introduces input-dependent prompts to accom-
+modate varying missing patterns. Despite these advances,
+these methods do not explicitly retain paired correspon-
+dences from complete-modality samples as references for
+sample-adaptive recovery. Our method instead organizes
+complete-modality samples into prototype pairs, enabling
+modality completion that accounts for intra-class variations.
+Parameter-Efficient Fine-Tuning
+Parameter-efficient fine-tuning (PEFT) adapts pretrained
+models by optimizing a small set of parameters while keep-
+ing the backbone frozen. Early PEFT methods (Houlsby et al.
+2019; Pfeiffer et al. 2020; Ben Zaken, Goldberg, and Ravfogel
+2022; Hu et al. 2022) reduce trainable parameters through
+lightweight modules and restricted parameter updates. Re-
+cent LoRA variants (Zhang et al. 2023; Liu et al. 2024; Shen
+et al. 2024) improve parameter allocation and extend low-
+rank updates to multimodal adaptation. For vision-language
+models, CoOp (Zhou et al. 2022) learns continuous textual
+prompts to adapt CLIP to downstream tasks. MaPLe (Khat-
+tak et al. 2023) extends this paradigm with coupled prompts
+across the vision and language branches, while DePT (Zhang
+et al. 2024) improves prompt transferability by mitigating
+base-specific bias. More recently, MoRA (Zhao et al. 2026)
+introduces modality-shared and modality-specific branches
+for missing-modality recognition. However, structural sepa-
+ration alone does not explicitly constrain their semantic roles
+under varying modality availability. Our method explicitly
+constrains the two branches to promote stable shared seman-
+tics and reduce branch redundancy in the low-rank space.
+Methodology
+Problem Formulation and Overview
+We
+consider
+image-text
+classification
+under
+missing-
+modality training and inference. Given an image-text dataset
+D = {(vi, ti, yi)}N
+i=1, where vi and ti denote the image
+and text inputs, respectively, and yi denotes the label vector
+over C classes. With η denoting the overall missing ratio,
+the dataset is partitioned by modality availability into the
+
+
+��
+����
+��
+����
+��
+����
+��
+����
+��
+����
+��
+����
+��
+���
+��
+���
+��
+���
+��
+���
+��
+���
+��
+���
+CLIP  Encoder (Vision & Text Encoder)
+Image-missing 
+“Lost souls 
+heal 
+through
+ love.”
+Missing 
+Image
+...
+...
+...
+...
+Complete-modality 
+“A man 
+seeks gold 
+in the 
+Klondike.”
+Text-missing 
+“Empty       
+aText”
+Visual Prototype Pairs
+Textual Prototype Pairs
+...
+...
+...
+...
+Shared-Specific Branch Decoupling (SSBD) 
+CLIP Encoder  
+Transformer Block 1
+Transformer Block N-1
+Transformer Block N
+...
+Modality-Shared 
+Branch
+Modality-Specific 
+Branch
+Low-Rank Adaptation Modules 
+Pool & Normalization
+�����
+Eq. (14)
+Classification Head
+Final Prediction
+...
+...
+C2MPB
+...
+...
+Classification Head
+...
+...
+ Mask
+Counterfactual Modality Calibration (CMC) 
+Ground-Truth Supervision
+KL Divergence
+����Eq. (9)
+Complete-to-Missing Prototype Bank
+ (C2MPB) 
+Retrieval Similarities 
+Retrieval Similarities 
+Visual Feature   
+Textual Feature   
+Visual Prototype   
+Textual Prototype   Red Outline: Missing-modality   Dashed Outline: Pseudo-Complete Feature
+Trainable 
+Frozen 
+Figure 2: Overview of the proposed PaCoLA. C2MPB retrieves prototype pairs using the available modality for missing-modality
+completion. CMC calibrates the completion via counterfactual consistency on complete-modality samples. SSBD regularizes
+the modality-shared and modality-specific responses of the low-rank adaptation modules.
+complete-modality subset Do, the text-missing subset Dv,
+and the image-missing subset Dt. After representing miss-
+ing texts in Dv with the empty text input t∅and missing
+images in Dt with the image placeholder v∅, all samples are
+converted into a unified input ˜Dη = {(˜vi, ˜ti, yi)}N
+i=1.
+We adopt CLIP (Radford et al. 2021) as the frozen vision-
+language backbone, with vision encoder Ψvis and text en-
+coder Ψtext. Only the inserted low-rank adaptation modules
+and the classification head Φ are optimized. These low-rank
+modules are organized into modality-shared and modality-
+specific branches to capture shared semantics and modality-
+dependent information, respectively.
+For (˜vi, ˜ti, yi) ∈˜Dη, we denote the encoded visual and
+textual features as ˜f vis
+i
+and ˜f text
+i
+, respectively. The main
+prediction is obtained by
+ˆyi = Φ
+
+˜f vis
+i
+, ˜f text
+i
+
+,
+(1)
+where ˆyi ∈RC denotes the predicted class distribution after
+the output activation. The classification loss is
+Lcls = −1
+N
+N
+X
+i=1
+y⊤
+i log (ˆyi) .
+(2)
+The overall framework of PaCoLA is illustrated in
+Fig. 2. It retains the main prediction path and introduces
+C2MPB for sample-adaptive semantic completion, CMC for
+auxiliary-prediction calibration, and SSBD for reliability-
+guided branch decoupling.
+Complete-to-Missing Prototype Bank
+Existing parameter-efficient fine-tuning (PEFT) methods
+mainly encode cross-modal knowledge into shared param-
+eters rather than preserve paired correspondences from
+complete-modality samples (Lee et al. 2023; Zhao et al.
+2026). To preserve these correspondences as sample-
+adaptive completion references, we construct Complete-to-
+Missing Prototype Bank (C2MPB) from Do. Specifically,
+within each class c, we concatenate the visual and textual
+features (f vis,o
+i
+, f text,o
+i
+) extracted from Do and perform K-
+means to construct K local clusters {Gc,k}K
+k=1. The features
+within each cluster are then averaged modality-wise to form
+a prototype pair:
+(mvis
+c,k, mtext
+c,k ) =
+1
+|Gc,k|
+X
+i∈Gc,k
+
+f vis,o
+i
+, f text,o
+i
+
+.
+(3)
+All these prototype pairs are collected to form the C2MPB:
+M = {(mvis
+c,k, mtext
+c,k ) | c = 1, . . . , C, k = 1, . . . , K}. (4)
+Since each prototype pair preserves visual-textual corre-
+spondence within a local sample cluster, the available modal-
+ity can retrieve matched pairs and use the counterpart pro-
+totypes as feature-level references for completion. Accord-
+ingly, for text-missing samples from Dv and image-missing
+samples from Dt, the retrieval similarities are computed as
+wvis
+i,c,k = cos
+
+f vis,v
+i
+, mvis
+c,k
+
+, wtext
+i,c,k = cos
+ f text,t
+i
+, mtext
+c,k
+
+.
+(5)
+Based on the retrieval similarities, we select the top-S pro-
+totype pairs from all C × K pairs using the available modal-
+ity and denote the selected set as Svis/text
+i
+. The missing-
+modality feature is then estimated by aggregating the coun-
+terpart prototypes:
+ˆf text
+i
+=
+X
+(c,k)∈Svis
+i
+Softmax
+ wvis
+i,c,k
+
+mtext
+c,k ,
+ˆf vis
+i
+=
+X
+(c,k)∈Stext
+i
+Softmax
+ wtext
+i,c,k
+
+mvis
+c,k.
+(6)
+
+
+With these estimated features, samples in Dv and Dt form
+pseudo-complete features (f vis,v
+i
+, ˆf text
+i
+) and ( ˆf vis
+i
+, f text,t
+i
+),
+which yield auxiliary predictions ˆyv
+i and ˆyt
+i, respectively.
+Counterfactual Modality Calibration
+Although C2MPB produces auxiliary predictions, it provides
+no explicit constraint for preserving the recognition behav-
+ior of complete-modality samples. We therefore introduce
+Counterfactual Modality Calibration (CMC), which creates
+artificial missing cases from complete-modality samples and
+uses their original predictions as calibration targets.
+For complete-modality samples from Do, the prediction is
+ˆyo
+i = Φ
+
+f vis,o
+i
+, f text,o
+i
+
+,
+(7)
+where ˆyo
+i serves as the complete-modality reference for cal-
+ibrating modality completion. Subsequently, we construct
+two artificial missing cases by masking either the textual
+or the visual modality. C2MPB is then used to estimate the
+masked feature, yielding two counterfactual joint features:
+(f vis,o
+i
+, ˆf text
+i
+) and ( ˆf vis
+i
+, f text,o
+i
+). Their counterfactual pre-
+dictions are computed as
+ˆyo|vis
+i
+= Φ
+
+f vis,o
+i
+, ˆf text
+i
+
+, ˆyo|text
+i
+= Φ
+
+ˆf vis
+i
+, f text,o
+i
+
+.
+(8)
+To make these counterfactual predictions preserve the
+recognition behavior of the complete-modality samples, we
+detach the original prediction ˆyo
+i as a fixed consistency target
+and use the ground-truth label yo
+i to supervise the counter-
+factual predictions. The CMC loss is then formulated as
+LCMC = 1
+|Do|
+X
+i∈Do
+h
+KL
+
+ˆyo
+i ∥ˆyo|vis
+i
+
++ KL
+
+ˆyo
+i ∥ˆyo|text
+i
+
++ λy
+
+CE
+
+yo
+i , ˆyo|vis
+i
+
++ CE
+
+yo
+i , ˆyo|text
+i
+ i
+.
+(9)
+where KL denotes the Kullback–Leibler divergence (Kull-
+back and Leibler 1951) for prediction consistency, CE de-
+notes the cross-entropy loss for label supervision, and λy
+controls the contribution of the label-supervision term.
+CMC guides the auxiliary predictions to preserve the
+recognition behavior of complete-modality samples, thereby
+improving the reliability of modality completion.
+Shared-Specific Branch Decoupling
+Prior missing-modality methods (Wang et al. 2023; Zhao
+et al. 2026) introduce shared and specific branches to balance
+cross-modal interaction and modality-specific information.
+However, without explicit semantic constraints across differ-
+ent modality-availability conditions, the shared branch may
+absorb modality-dependent information (Hazarika, Zimmer-
+mann, and Poria 2020). In our framework, C2MPB and CMC
+supervise auxiliary predictions from completed representa-
+tions without enforcing distinct roles for the two branches.
+We therefore introduce Shared-Specific Branch Decoupling
+(SSBD), which weights missing-modality samples using
+semantic reliability derived from C2MPB retrieval simi-
+larities. Higher reliability indicates better alignment with
+the retrieved paired prototypes, making their counterparts
+more credible for shared-semantic recovery (Snell, Swer-
+sky, and Zemel 2017; Tan et al. 2023; Zhu et al. 2025).
+SSBD combines complete-modality and weighted missing-
+modality samples to stabilize the modality-shared branch,
+preserve modality-dependent information in the modality-
+specific branch, and reduce directional overlap between them
+in the low-rank space.
+Given the selected sets of prototype pairs Svis/text
+i
+, we
+respectively define the semantic reliability γv
+i and γt
+i for
+missing-modality samples from Dv and Dt as
+γv
+i =
+X
+(c,k)∈Svis
+i
+Softmax
+ wvis
+i,c,k
+ 1 + wvis
+i,c,k
+2
+,
+γt
+i =
+X
+(c,k)∈Stext
+i
+Softmax
+ wtext
+i,c,k
+ 1 + wtext
+i,c,k
+2
+.
+(10)
+Since complete-modality samples in Do contain both modal-
+ities, their semantic reliability is set to γo
+i = 1.
+We insert low-rank adaptation modules into the atten-
+tion projections of the last L Transformer blocks in both
+encoders. Each module contains a modality-shared branch
+and a modality-specific branch. At the l-th adapted Trans-
+former block, their outputs are pooled and normalized as
+the modality-shared response pi,l and modality-specific re-
+sponse qi,l, respectively. Responses from both modalities
+are used for complete-modality samples, whereas only the
+available-modality response is used for missing-modality
+samples. To organize the modality-shared branch, we con-
+struct a modality-shared semantic center for each class c. Let
+Sc denote the samples associated with class c. The center at
+the l-th adapted Transformer block is defined as
+µsh
+c,l =
+P
+i∈Sc γipi,l
+P
+i∈Sc γipi,l
+
+2 + ϵ,
+(11)
+where γi is selected from {γo
+i , γv
+i , γt
+i} according to the miss-
+ing modality of sample i.
+The shared compactness loss is then formulated as
+Lsc =
+1
+LC
+L
+X
+l=1
+C
+X
+c=1
+P
+i∈Sc γi
+pi,l −µsh
+c,l
+
+2
+2
+P
+i∈Sc γi
+.
+(12)
+To prevent the modality-specific branch from duplicat-
+ing the compact semantics learned by the modality-shared
+branch, we introduce a shared-specific separation loss:
+Lsep =
+1
+L|D|
+L
+X
+l=1
+X
+i∈D
+⟨pi,l, qi,l⟩2 .
+(13)
+This separation objective reduces directional overlap be-
+tween the modality-shared and modality-specific branches.
+The final SSBD objective is
+LSSBD = Lsc + λsepLsep.
+(14)
+By combining shared compactness with branch separa-
+tion, SSBD organizes the limited low-rank adaptation space
+into more distinct semantic roles, encouraging the shared
+branch to capture recoverable semantics while reducing its
+directional overlap with the modality-specific branch.
+
+
+Dataset
+η
+Image
+Text
+CoOp
+MMP
+MaPLe
+DePT
+DCP
+SyP
+MoRA
+Ours
+MM-IMDb
+(F1-Macro)
+50%
+100%
+50%
+48.06
+48.88
+49.58
+50.64
+52.13
+53.90
+54.62
+56.03
+50%
+100%
+49.89
+51.46
+52.32
+52.78
+54.32
+56.27
+57.61
+58.62
+75%
+75%
+48.37
+49.32
+49.56
+50.87
+52.32
+55.02
+55.88
+57.43
+70%
+100%
+30%
+44.13
+45.64
+45.52
+46.38
+48.52
+51.37
+52.56
+53.56
+30%
+100%
+48.82
+50.52
+50.64
+52.13
+53.14
+54.20
+56.39
+57.65
+65%
+65%
+46.84
+48.12
+49.16
+50.32
+51.42
+52.90
+52.97
+55.38
+90%
+100%
+10%
+44.76
+45.32
+46.84
+47.56
+49.26
+50.21
+50.67
+52.70
+10%
+100%
+48.32
+49.12
+50.13
+50.88
+52.22
+53.72
+53.57
+55.51
+55%
+55%
+44.12
+44.87
+45.12
+46.54
+48.04
+49.63
+51.64
+53.56
+Food-101
+(Accuracy)
+50%
+100%
+50%
+77.45
+77.89
+79.64
+80.16
+82.11
+83.20
+84.41
+84.79
+50%
+100%
+87.02
+87.16
+87.35
+82.14
+89.12
+89.64
+89.63
+89.78
+75%
+75%
+81.24
+81.72
+82.34
+83.12
+85.24
+86.17
+86.68
+86.94
+70%
+100%
+30%
+76.34
+76.52
+77.02
+77.34
+78.87
+79.56
+80.85
+81.77
+30%
+100%
+84.78
+85.64
+85.89
+86.12
+87.32
+88.67
+88.01
+88.73
+65%
+65%
+78.87
+79.12
+79.84
+81.46
+81.87
+82.45
+83.77
+84.48
+90%
+100%
+10%
+71.87
+73.14
+73.46
+74.12
+75.26
+76.33
+78.41
+78.57
+10%
+100%
+81.67
+82.14
+83.12
+83.56
+85.78
+86.41
+86.77
+86.83
+55%
+55%
+76.46
+76.58
+77.85
+78.12
+79.87
+81.03
+81.09
+81.83
+Hateful Memes
+(AUROC)
+50%
+100%
+50%
+60.56
+60.31
+60.87
+61.87
+62.32
+68.25
+70.66
+72.28
+50%
+100%
+62.41
+62.35
+63.13
+63.88
+64.46
+66.80
+71.58
+71.95
+75%
+75%
+64.87
+65.84
+65.46
+65.86
+66.02
+68.16
+69.58
+69.88
+70%
+100%
+30%
+60.74
+61.12
+61.26
+61.56
+62.82
+68.94
+69.43
+70.88
+30%
+100%
+62.74
+63.24
+63.14
+63.48
+64.12
+66.98
+70.68
+70.99
+65%
+65%
+64.82
+65.04
+65.23
+65.48
+66.08
+68.42
+70.15
+72.13
+90%
+100%
+10%
+60.03
+57.21
+60.74
+61.14
+62.08
+69.70
+68.52
+69.84
+10%
+100%
+61.46
+61.52
+61.87
+62.42
+63.87
+64.54
+68.78
+69.76
+55%
+55%
+64.32
+63.34
+64.85
+65.37
+66.78
+68.93
+68.37
+69.12
+Table 1: Performance comparison on MM-IMDb, Food-101, and Hateful Memes under different missing ratios. Image and Text
+denote the corresponding modality-retention ratios.
+Training Objective and Prediction
+The overall training objective is
+L = Lcls + λCMCLCMC + λSSBDLSSBD.
+(15)
+The Global prediction retains the original prediction for
+complete-modality samples and combines the main and aux-
+iliary predictions for missing-modality samples using fixed
+fusion weights:
+ˆyGlobal
+i
+=
+
+
+
+ˆyo
+i ,
+i ∈Do,
+(1 −ρv)ˆyi + ρvˆyv
+i ,
+i ∈Dv,
+(1 −ρt)ˆyi + ρtˆyt
+i,
+i ∈Dt.
+(16)
+Here, ρv and ρt control the contributions of the correspond-
+ing auxiliary predictions. The weighted fusion incorporates
+the recovered missing-modality semantics from the auxiliary
+prediction into the Global prediction, while preserving the
+discriminative information carried by the main prediction.
+Experiments
+Experimental Details
+Datasets and Metrics. We conduct experiments on three
+image-text benchmarks. MM-IMDb (Arevalo et al. 2017)
+combines movie posters and plot descriptions for multi-
+label genre classification, evaluated using F1-Macro. Food-
+101 (Wang et al. 2015) pairs food images with recipe texts
+for food recognition using Accuracy. Hateful Memes (Kiela
+et al. 2020) requires joint image-text reasoning for detec-
+tion, with performance measured by AUROC. For clarity,
+the Methodology presents Lcls and LCMC as instantiated for
+Food-101, while their dataset-specific formulations and other
+implementation choices are detailed in Appendix A.
+Experimental Settings. Following prior works (Lee et al.
+2023; Hu et al. 2024; Zhang et al. 2025), we evalu-
+ate text-, image-, and mixed-missing settings with η ∈
+{50%, 70%, 90%}. Their image-text retention ratios are
+(1, 1 −η), (1 −η, 1), and (1 −η/2, 1 −η/2), respectively.
+In the mixed setting, each sample retains at least one modal-
+ity. Implementation details, including the hardware setup,
+prototype-bank construction, and hyperparameter selection,
+are provided in Appendix B.
+Compared Methods. We compare PaCoLA with represen-
+tative parameter-efficient fine-tuning methods for vision-
+language models, including CoOp (Zhou et al. 2022),
+MMP (Lee et al. 2023), MaPLe (Khattak et al. 2023),
+DePT (Zhang et al. 2024), DCP (Hu et al. 2024), SyP (Zhang
+et al. 2025), and MoRA (Zhao et al. 2026).
+Main Results
+Table 1 compares PaCoLA with existing methods on three
+datasets under different missing ratio settings. PaCoLA ranks
+
+
+MM-IMDb
+Food-101 
+Hateful Memes 
+η = 0.5
+η = 0.7
+η = 0.9
+η = 0.5
+η = 0.7
+η = 0.9
+η = 0.5
+η = 0.7
+η = 0.9
+0
+5
+15
+10
+20
+25
+Text Missing
+Image Missing
+JS Divergence ↓
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+16.26%
+14.01%
+15.52%
+17.77%
+16.92%
+14.89%
+19.10%
+14.84%
+18.62%
+11.46%
+14.84%
+15.43%
+6.08%
+4.36%
+4.05%
+15.21%
+12.92%
+10.13%
+3.81%
+4.38%
+6.39%
+15.44%
+20.66%
+10.23%
+15.58%
+18.43%
+12.69%
+Text Missing
+Image Missing
+Mixed Missing
+-10.99% 
+-4.32% 
+w/o CMC
+w. CMC
+(A)
+(B)
+(D)
+(E)
+Fisher Ratio 
+↓
+0.0
+0.1
+0.2
+0.4
+V-B11
+V-B12
+T-B11
+T-B12
+Avg.
+V-B11
+V-B12
+T-B11
+T-B12
+Avg.
+ Directional Overlap
+(×10−2)
+↓
+0.00
+0.25
+0.50
+0.75
+1.25
+1.50
+w/o SSBD
+PaCoLA
++0.018 
+-0.17 
+(C)
+Placeholder
+Centroid
+Shuffled
+Paired
+44
+46
+48
+50
+52
+54
+56
+F1-Macro
+↓
+0.3
+Text Missing
+Image Missing
+53.84 
+49.58 
+51.05 
+51.72 
+50.34 
+45.93 
+46.68 
+45.47 
+1.00
+Figure 3: Analysis of the proposed method. (A) Proportion of erroneous main predictions corrected by modality completion. (B)
+CMC ablation on prediction divergence from complete-sample predictions. (C) Comparison of different modality completion
+strategies. (D–E) SSBD ablation on the Fisher ratio of modality-shared responses and shared–specific directional overlap in the
+last two vision and text Transformer blocks.
+first in all 27 settings, with average gains of 1.60 in F1-Macro
+on MM-IMDb, 0.38 in Accuracy on Food-101, and 0.82 in
+AUROC on Hateful Memes over the strongest competitor.
+The larger improvement on MM-IMDb highlights the advan-
+tage of sample-adaptive completion for multi-label recog-
+nition. Unlike global mapping, PaCoLA performs sample-
+adaptive completion to recover the label evidence relevant
+to each instance. Notably, in the mixed missing setting at
+η = 70%, PaCoLA improves the results from 52.97 to 55.38
+on MM-IMDb and from 70.15 to 72.13 on Hateful Memes.
+This consistency indicates that PaCoLA can recover comple-
+mentary evidence from either available modality rather than
+relying on a fixed dominant modality.
+To evaluate the effect of recovered semantics on the main
+predictions, Fig. 3 (A) reports the proportion of incorrect
+main predictions successfully corrected after modality com-
+pletion. MM-IMDb maintains high correction ratios across
+all missing conditions (14.01%–19.10%), showing balanced
+benefits from recovering either modality. Food-101 and Hate-
+ful Memes exhibit opposite modality imbalances. Food-101
+benefits more from text completion (11.46%–15.43% versus
+4.05%–6.08%), indicating that recovered textual semantics
+provide more influential category cues for recognition. In
+contrast, Hateful Memes benefits more from visual comple-
+tion (10.23%–20.66% versus 3.81%–6.39%), reflecting the
+importance of visual context for interpreting cross-modal se-
+mantic conflicts. These corrections suggest that the recovered
+features provide complementary recognition cues.
+Analysis of Modality Completion and Calibration
+Under the mixed setting at η = 70%, Table 2 evaluates
+the progressive contribution of each component. C2MPB
+C2MPB CMC SSBD MM-IMDb Food-101 Hateful Memes
+52.97
+83.77
+70.15
+✓
+53.40
+83.81
+70.17
+✓
+✓
+54.03
+84.14
+71.32
+✓
+✓
+✓
+55.38
+84.48
+72.13
+Table 2: Ablation study of the proposed components.
+alone brings only limited gains across the three datasets,
+suggesting that modality completion alone is insufficient to
+yield substantial recognition gains. With CMC, the results
+increase from 53.40 to 54.03, 83.81 to 84.14, and 70.17 to
+71.32, showing that prediction calibration enables the recov-
+ered semantics to contribute more effectively to recognition.
+Adding SSBD further improves the results to 55.38, 84.48,
+and 72.13 by enhancing category-consistent shared responses
+and reducing their directional overlap with modality-specific
+responses. Overall, the complete model surpasses the corre-
+sponding baselines by 2.41, 0.71, and 1.98, confirming the
+complementary effects of the three components.
+To further analyze modality completion under the mixed
+setting with η = 70%, Fig. 3 (C) compares different com-
+pletion strategies on MM-IMDb. We select MM-IMDb be-
+cause its multi-label samples exhibit rich intra-class cross-
+modal variations. Paired prototypes achieve 53.84 and 49.58
+F1-Macro under text and image missing, exceeding class
+centroids by 2.12 and 2.90 points, respectively. This high-
+lights the value of local paired correspondences, as centroids
+obscure intra-class variations while shuffling breaks visual-
+textual alignment. Table 3 examines the sensitivity to the
+
+
+MM-IMDb (mixed missing η=70%)
+K
+2
+4
+8
+16
+32
+F1-Macro
+54.53
+53.38
+55.38
+54.20
+53.90
+Food-101 (mixed missing η=70%)
+K
+1
+2
+4
+8
+16
+Accuracy
+84.01
+84.15
+84.48
+84.03
+84.24
+Hateful Memes (mixed missing η=70%)
+K
+16
+32
+64
+128
+256
+AUROC
+70.24
+69.72
+72.13
+70.19
+66.92
+Table 3: Sensitivity analysis of the hyperparameter K.
+Dataset
+Missing Type
+Q1
+Q2
+Q3
+Q4
+MM-IMDb
+Text
+0.651 0.655 0.656 0.666
+Image
+0.504 0.508 0.511 0.543
+Text
+0.316 0.323 0.338 0.391
+Food-101
+Image
+0.488 0.492 0.511 0.532
+Hateful Memes
+Text
+0.934 0.937 0.928 0.931
+Image
+0.485 0.489 0.487 0.492
+Table 4: Cosine similarity between recovered and original
+response across retrieval-similarity quartiles.
+number of prototype pairs per class. The best results are ob-
+tained at K = 8, 4, and 64 on MM-IMDb, Food-101, and
+Hateful Memes, respectively. Hateful Memes may benefit
+from a larger K due to its diverse visual-textual interactions,
+whereas excessive subdivision at K = 256 reduces AUROC
+from 72.13 to 66.92.
+Fig. 3 (B) evaluates CMC on Food-101 by measuring
+the JS divergence between counterfactual predictions and
+their original predictions. The JS divergence quantifies their
+prediction discrepancy, with a lower value indicating bet-
+ter preservation of recognition behavior. CMC reduces the
+JS divergence by 10.99% and 4.32% under text and image
+missing, respectively. This confirms that CMC brings com-
+pleted predictions closer to original recognition behavior.
+Analysis of Shared-Specific Branch Decoupling
+To validate whether C2MPB retrieval similarity reflects re-
+covery quality, Table 4 divides samples into four quartiles
+according to their retrieval similarities under the mixed set-
+ting at η = 70%, with Q1 and Q4 representing the lowest
+and highest 25%, respectively. Recovery quality is measured
+by the cosine similarity between the recovered response and
+the original response of the missing modality, which is used
+only for this post-inference evaluation. A positive association
+between retrieval similarity and recovery quality is observed
+on MM-IMDb and is particularly pronounced on Food-101,
+where recovery quality increases from 0.316 to 0.391 for text
+and from 0.488 to 0.532 for images. The weaker trend on
+Hateful Memes may reflect greater diversity and context de-
+pendence. Overall, retrieval similarity provides a meaningful
+reliability signal for SSBD to organize shared responses into
+more compact category structures.
+To evaluate SSBD, Figs. 3 (D) and (E) analyze the shared
+and specific responses from the last two Transformer blocks
+Input
+MoRA
+PaCoLA (Ours) Difference
+chocolate mousse strawberry shortcake chocolate mousse 
+crab cakes
+tuna tartare
+crab cakes
+lobster bisque
+lobster bisque
+beef carpaccio
+steak
+edamame
+steak
+Figure 4: Qualitative comparison between MoRA and Pa-
+CoLA on challenging examples. Red and blue indicate higher
+spatial activation from MoRA and PaCoLA, respectively.
+on Food-101 under the mixed setting at η = 70%. The Fisher
+ratio evaluates the category structure of shared responses,
+while directional overlap measures redundancy between the
+two branches. SSBD increases the average Fisher ratio by
+0.018 and reduces the overlap by 0.17 × 10−2. These results
+show that SSBD encourages the modality-shared branch to
+learn more category-compact responses while reducing its
+redundancy with the modality-specific branch.
+For qualitative comparison, Fig. 4 visualizes the spatial
+activation differences between MoRA and PaCoLA on chal-
+lenging Food-101 samples. Red and blue indicate regions
+more strongly activated by MoRA and PaCoLA, respec-
+tively. PaCoLA shows stronger activations on target objects,
+whereas MoRA is more activated in surrounding regions.
+Additional experiments are provided in Appendix C.
+Conclusion
+In this work, we studied missing-modality classification by
+exploiting paired visual-textual prototypes from complete-
+modality samples. Existing methods overlook these corre-
+spondences and inadequately organize shared and modality-
+specific branches. To address these issues, we proposed Pa-
+CoLA, a paired correspondence-guided low-rank adaptation
+framework. C2MPB retrieves paired prototypes relevant to
+each sample to recover missing responses, CMC calibrates
+completed predictions using original predictions and ground-
+truth labels, and SSBD uses retrieval similarity to promote
+category-compact shared responses while reducing branch
+redundancy. Extensive experiments demonstrate the effec-
+tiveness of PaCoLA and each component.
+
+
+Acknowledgments
+This work was supported in part by the National Nat-
+ural Science Foundation of China (No. 62276203), the
+National
+Natural
+Science
+Foundation
+of
+China
+(No.
+62571294), Beijing Natural Science Foundation (Nos.
+L252009, L2607012), Beijing Science and Technology Pro-
+gram (No. Z261100003326014), and the Open Research
+Fund from Guangdong Laboratory of Artificial Intelligence
+and Digital Economy (SZ) (No. GML-KF-26-09).
+References
+Arevalo, J.; Solorio, T.; Montes-y Gómez, M.; and González,
+F. A. 2017. Gated Multimodal Units for Information Fusion.
+In 5th International Conference on Learning Representations
+Workshops.
+Basu, S.; Hu, S. X.; Sanjabi, M.; Massiceti, D.; and Feizi, S.
+2024. Distilling Knowledge from Text-to-Image Generative
+Models Improves Visio-Linguistic Reasoning in CLIP. In
+Proceedings of the 2024 Conference on Empirical Methods
+in Natural Language Processing, 6105–6113.
+Ben Zaken, E.; Goldberg, Y.; and Ravfogel, S. 2022. Bitfit:
+Simple parameter-efficient fine-tuning for transformer-based
+masked language-models. In Proceedings of the 60th Annual
+Meeting of the Association for Computational Linguistics
+(Volume 2: Short Papers), 1–9.
+Chen, Z.; Wu, J.; Wang, W.; Su, W.; Chen, G.; Xing, S.;
+Zhong, M.; Zhang, Q.; Zhu, X.; Lu, L.; Li, B.; Luo, P.;
+Lu, T.; Qiao, Y.; and Dai, J. 2024. InternVL: Scaling up
+Vision Foundation Models and Aligning for Generic Visual-
+Linguistic Tasks. In Proceedings of the IEEE/CVF Confer-
+ence on Computer Vision and Pattern Recognition, 24185–
+24198.
+Goodfellow, I.; Bengio, Y.; and Courville, A. 2016. Deep
+Learning. MIT Press.
+Hang, J.-Y.; Zhang, M.-L.; Feng, Y.; and Song, X. 2022.
+End-to-End Probabilistic Label-Specific Feature Learning
+for Multi-Label Classification. In Proceedings of the AAAI
+Conference on Artificial Intelligence, volume 36, 6847–6855.
+Hazarika, D.; Zimmermann, R.; and Poria, S. 2020. MISA:
+Modality-invariant and-specific representations for multi-
+modal sentiment analysis. In Proceedings of the 28th ACM
+international conference on multimedia, 1122–1131.
+Houlsby, N.; Giurgiu, A.; Jastrzebski, S.; Morrone, B.;
+De Laroussilhe, Q.; Gesmundo, A.; Attariyan, M.; and Gelly,
+S. 2019. Parameter-efficient transfer learning for NLP. In
+International conference on machine learning, volume 97,
+2790–2799.
+Hu, E. J.; Shen, Y.; Wallis, P.; Allen-Zhu, Z.; Li, Y.; Wang,
+S.; Wang, L.; and Chen, W. 2022. LoRA: Low-rank adap-
+tation of large language models. In The Tenth International
+Conference on Learning Representations.
+Hu, L.; Shi, T.; Feng, W.; Shang, F.; and Wan, L. 2024.
+Deep correlated prompting for visual recognition with miss-
+ing modalities. Advances in Neural Information Processing
+Systems, 37: 67446–67466.
+Jia, C.; Yang, Y.; Xia, Y.; Chen, Y.-T.; Parekh, Z.; Pham, H.;
+Le, Q.; Sung, Y.-H.; Li, Z.; and Duerig, T. 2021. Scaling
+Up Visual and Vision-Language Representation Learning
+With Noisy Text Supervision. In Proceedings of the 38th
+International Conference on Machine Learning, volume 139,
+4904–4916.
+Jiang, K.; He, X.; Xu, R.; and Wang, X. 2024. ComCLIP:
+Training-Free Compositional Image and Text Matching. In
+Proceedings of the 2024 Conference of the North American
+Chapter of the Association for Computational Linguistics:
+Human Language Technologies (Volume 1: Long Papers),
+6639–6659.
+Khattak, M. U.; Rasheed, H.; Maaz, M.; Khan, S.; and Khan,
+F. S. 2023. MaPLe: Multi-modal prompt learning. In Pro-
+ceedings of the IEEE/CVF conference on computer vision
+and pattern recognition, 19113–19122.
+Kiela, D.; Firooz, H.; Mohan, A.; Goswami, V.; Singh, A.;
+Ringshia, P.; and Testuggine, D. 2020. The hateful memes
+challenge: Detecting hate speech in multimodal memes. Ad-
+vances in neural information processing systems, 33: 2611–
+2624.
+Kim, S.; Kang, M.; Kim, D.; Park, J.; and Kwak, S. 2024.
+Extending CLIP’s Image-Text Alignment to Referring Image
+Segmentation. In Proceedings of the 2024 Conference of the
+North American Chapter of the Association for Computa-
+tional Linguistics: Human Language Technologies (Volume
+1: Long Papers), 4611–4628.
+Kullback, S.; and Leibler, R. A. 1951. On Information and
+Sufficiency. The Annals of Mathematical Statistics, 22(1):
+79–86.
+Lee, Y.-L.; Tsai, Y.-H.; Chiu, W.-C.; and Lee, C.-Y. 2023.
+Multimodal prompting with missing modalities for visual
+recognition. In Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition, 14943–14952.
+Li, J.; Li, D.; Savarese, S.; and Hoi, S. 2023. BLIP-2: Boot-
+strapping Language-Image Pre-training with Frozen Image
+Encoders and Large Language Models. In Proceedings of the
+40th International Conference on Machine Learning, volume
+202, 19730–19742.
+Li, S.; and Tang, H. 2026. Multimodal Alignment and Fu-
+sion: A Survey. International Journal of Computer Vision,
+134(3): 103.
+Liu, S.-Y.; Wang, C.-Y.; Yin, H.; Molchanov, P.; Wang, Y.-
+C. F.; Cheng, K.-T.; and Chen, M.-H. 2024. DoRA: Weight-
+decomposed low-rank adaptation. In Proceedings of the 41st
+International Conference on Machine Learning, volume 235,
+32100–32121.
+Ma, H.; Zhao, H.; Lin, Z.; Kale, A.; Wang, Z.; Yu, T.; Gu,
+J.; Choudhary, S.; and Xie, X. 2022a.
+EI-CLIP: Entity-
+Aware Interventional Contrastive Learning for E-Commerce
+Cross-Modal Retrieval. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition,
+18051–18061.
+Ma, M.; Ren, J.; Zhao, L.; Testuggine, D.; and Peng, X.
+2022b.
+Are multimodal transformers robust to missing
+modality? In Proceedings of the IEEE/CVF conference on
+computer vision and pattern recognition, 18177–18186.
+
+
+Ma, M.; Ren, J.; Zhao, L.; Tulyakov, S.; Wu, C.; and Peng,
+X. 2021. SMIL: Multimodal learning with severely missing
+modality. In Proceedings of the AAAI conference on artificial
+intelligence, volume 35, 2302–2310.
+Pfeiffer, J.; Rücklé, A.; Poth, C.; Kamath, A.; Vulić, I.; Ruder,
+S.; Cho, K.; and Gurevych, I. 2020. AdapterHub: A frame-
+work for adapting transformers. In Proceedings of the 2020
+conference on empirical methods in natural language pro-
+cessing: system demonstrations, 46–54.
+Radford, A.; Kim, J. W.; Hallacy, C.; Ramesh, A.; Goh, G.;
+Agarwal, S.; Sastry, G.; Askell, A.; Mishkin, P.; Clark, J.;
+Krueger, G.; and Sutskever, I. 2021. Learning Transferable
+Visual Models From Natural Language Supervision. In Pro-
+ceedings of the 38th International Conference on Machine
+Learning, volume 139, 8748–8763.
+Shen, Y.; Xu, Z.; Wang, Q.; Cheng, Y.; Yin, W.; and Huang,
+L. 2024.
+Multimodal instruction tuning with conditional
+mixture of lora. In Proceedings of the 62nd Annual Meeting
+of the Association for Computational Linguistics, 637–648.
+Snell, J.; Swersky, K.; and Zemel, R. 2017. Prototypical
+Networks for Few-shot Learning.
+In Advances in Neural
+Information Processing Systems, volume 30.
+Tan, W.; Zhu, L.; Li, J.; Zhang, Z.; and Zhang, H. 2023.
+Partial Multi-Modal Hashing via Neighbor-Aware Comple-
+tion Learning. IEEE Transactions on Multimedia, 25: 8499–
+8510.
+Wang, H.; Chen, Y.; Ma, C.; Avery, J.; Hull, L.; and Carneiro,
+G. 2023. Multi-modal learning with missing modality via
+shared-specific feature modelling.
+In Proceedings of the
+IEEE/CVF conference on computer vision and pattern recog-
+nition, 15878–15887.
+Wang, X.; Kumar, D.; Thome, N.; Cord, M.; and Precioso, F.
+2015. Recipe recognition with large multimodal food dataset.
+In 2015 IEEE International conference on multimedia &
+expo workshops (ICMEW), 1–6. IEEE.
+Wei, Y.; Cao, Y.; Zhang, Z.; Peng, H.; Yao, Z.; Xie, Z.; Hu,
+H.; and Guo, B. 2023. iCLIP: Bridging Image Classifica-
+tion and Contrastive Language-Image Pre-Training for Visual
+Recognition. In Proceedings of the IEEE/CVF Conference
+on Computer Vision and Pattern Recognition, 2776–2786.
+Woo, S.; Lee, S.; Park, Y.; Nugroho, M. A.; and Kim, C.
+2023. Towards good practices for missing modality robust
+action recognition. In Proceedings of the AAAI Conference
+on Artificial Intelligence, volume 37, 2776–2784.
+Zhang, J.; Wu, S.; Gao, L.; Shen, H. T.; and Song, J. 2024.
+DePT: Decoupled prompt tuning.
+In Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern
+Recognition, 12924–12933.
+Zhang, M.-L.; and Wu, L. 2015. LIFT: Multi-Label Learning
+with Label-Specific Features. IEEE Transactions on Pattern
+Analysis and Machine Intelligence, 37(1): 107–120.
+Zhang, Q.; Chen, M.; Bukharin, A.; He, P.; Cheng, Y.; Chen,
+W.; and Zhao, T. 2023.
+Adaptive Budget Allocation for
+Parameter-Efficient Fine-Tuning. In The Eleventh Interna-
+tional Conference on Learning Representations.
+Zhang, Y.; Doughty, H.; and Snoek, C. 2023. Learning un-
+seen modality interaction. In Advances in Neural Information
+Processing Systems, volume 36, 54716–54726.
+Zhang, Z.; Dai, L.; Lin, Q.; Diao, Y.; Jin, G.; Guo, Y.; Zhang,
+J.; and Hao, X. 2025. Synergistic prompting for robust visual
+recognition with missing modalities. In Proceedings of the
+IEEE/CVF International Conference on Computer Vision,
+1881–1890.
+Zhao, J.; Li, R.; and Jin, Q. 2021. Missing modality imagina-
+tion network for emotion recognition with uncertain missing
+modalities. In Proceedings of the 59th Annual Meeting of
+the Association for Computational Linguistics and the 11th
+International Joint Conference on Natural Language Pro-
+cessing (Volume 1: Long Papers), 2608–2618.
+Zhao, S.; Ahuja, N.; Yu, T.; Shen, T.; and Narayanan, V. 2026.
+MoRA: Missing Modality Low-Rank Adaptation for Visual
+Recognition. In The Fourteenth International Conference on
+Learning Representations.
+Zhao, Y.; Xi, W.; Fu, X.; and Zhao, J. 2025.
+Enhanc-
+ing multimodal model robustness under missing modali-
+ties via memory-driven prompt learning.
+In Proceedings
+of the 34th International Joint Conference on Artificial In-
+telligence, 2458–2466.
+Zhou, K.; Yang, J.; Loy, C. C.; and Liu, Z. 2022. Learning
+to prompt for vision-language models. International journal
+of computer vision, 130(9): 2337–2348.
+Zhu, S.; Wu, D.; Wu, C.; Dai, P.; and Li, B. 2025. Endoge-
+nous Recovery via Within-Modality Prototypes for Incom-
+plete Multimodal Hashing. In Proceedings of the Thirty-
+Fourth International Joint Conference on Artificial Intelli-
+gence, 2521–2529.
+
+
+Supplementary Material for PaCoLA: Guiding Low-Rank Adaptation with Paired-Prototype
+Completion for Visual Recognition with Missing Modalities
+Supplementary Overview
+This supplementary material is organized into four sections.
+Section A provides dataset-specific formulations and the con-
+struction and update protocol of C2MPB. Section B presents
+implementation details and additional descriptions of the
+compared methods. Section C reports extended experiments,
+efficiency analyses, and qualitative results. Section D pro-
+vides the generative AI use statement.
+A
+Dataset-Specific Formulations
+The main paper instantiates the classification and counterfac-
+tual calibration objectives using Food-101 for clarity. This
+section specifies their forms for all three datasets and re-
+ports the formal construction and update protocol of the
+Complete-to-Missing Prototype Bank (C2MPB). Unless oth-
+erwise stated, all notation follows the main paper.
+A.1
+Task and Missingness Protocols
+Table S1 summarizes the task definitions and the effective
+sample counts processed by the dataloader. Food-101 and
+Hateful Memes are treated as single-label classification tasks.
+Hateful Memes uses two Softmax outputs, and its AUROC
+is computed from the continuous positive-class score ˆyi,1.
+MM-IMDb is a 23-label classification task and is evaluated
+using F1-Macro with a per-label threshold of 0.5. Each MM-
+IMDb movie may contain multiple plots; every plot is treated
+as one effective instance and inherits the movie-level label
+vector and missingness mask.
+The formal experiments use η ∈{50%, 70%, 90%} as the
+missing ratio. The three settings induce the subsets in Ta-
+ble S2, where Dv contains text-missing samples and Dt con-
+tains image-missing samples. In the mixed-missing setting,
+Dv and Dt are mutually exclusive, so every sample retains
+at least one modality. Separate masks are persisted for the
+training, validation, and test splits and are shared across all
+compared methods. For MM-IMDb, a mask is sampled once
+per movie and broadcast to all its plots.
+A.2
+Dataset-Specific Objectives
+Food-101 and Hateful Memes.
+For both datasets, the ac-
+tivated prediction ˆyi in Eq. (1) is obtained using Softmax.
+Their classification objective is therefore exactly the categor-
+ical cross-entropy in Eq. (2). Likewise, the CMC objective
+follows Eq. (9): the detached complete-modality prediction
+ˆyo
+i is the target of the two categorical KL terms, whereas yo
+i
+supervises the two counterfactual predictions through cat-
+egorical cross-entropy. Thus, Hateful Memes differs from
+Food-101 in the number of classes and the evaluation met-
+ric, but not in the form of Lcls or LCMC.
+Dataset
+Task
+Train / Val / Test
+MM-IMDb
+23-label
+32,278 / 5,411 / 16,120
+Food-101
+101-class
+61,221 / 6,751 / 22,716
+Hateful Memes
+2-class
+8,500 / 500 / 1,000
+Table S1: Task definitions and dataset split statistics of the
+three benchmark datasets.
+Setting
+Do
+Dv
+Dt
+Text missing
+1 −η
+η
+0
+Image missing
+1 −η
+0
+η
+Mixed missing
+1 −η
+η/2
+η/2
+Table S2: Composition of each modality-missing setting.
+MM-IMDb.
+The entries of ˆyi are independently activated
+by Sigmoid because the genres are not mutually exclusive.
+Accordingly, Eq. (2) is instantiated using the standard bi-
+nary cross-entropy (BCE) loss (Goodfellow, Bengio, and
+Courville 2016):
+Lcls = 1
+N
+N
+X
+i=1
+BCE(yi, ˆyi) .
+(S1)
+Here, yi is the multi-hot genre label and ˆyi contains the
+corresponding label probabilities. The loss independently
+supervises the presence or absence of each genre, allowing
+multiple genres to be assigned to the same sample.
+The MM-IMDb form of Eq. (9) is then
+LCMC =
+1
+|Do|
+X
+i∈Do
+n
+KLB
+
+ˆyo
+i
+ˆyo|vis
+i
+
++ KLB
+
+ˆyo
+i
+ˆyo|text
+i
+
++ λy
+h
+BCE
+
+yo
+i , ˆyo|vis
+i
+
++ BCE
+
+yo
+i , ˆyo|text
+i
+i o
+. (S2)
+where KLB denotes the label-averaged Bernoulli KL di-
+vergence, treating each label as an independent Bernoulli
+variable. The two KLB terms preserve the complete-sample
+prediction under counterfactual modality masking, while the
+two BCE terms provide ground-truth label supervision. In
+implementation, KLB is computed using an equivalent soft-
+target binary cross-entropy with logits.
+For all datasets, CMC is constructed only from complete
+training samples in Do. Each such sample yields the two
+counterfactual predictions in Eq. (8), obtained by mask-
+ing and completing the text or image feature, respectively.
+Here, “counterfactual” denotes an operationally constructed
+missing-modality view rather than a causally identifiable
+counterfactual outcome.
+
+
+Algorithm 1: C2MPB Construction and Update
+Require: Complete-modality subset Do
+= {(vo
+i , to
+i , yo
+i )}No
+i=1,
+EMA encoders ΨEMA; class number C; cluster number K
+Ensure: Complete-to-Missing Prototype Bank M
+1: function BuildBank(Do, ΨEMA, C, K)
+2:
+M ←∅
+3:
+(f vis,o
+i
+, f text,o
+i
+) ←ΨEMA(vo
+i , to
+i )
+4:
+for c = 1 to C do
+5:
+{Gc,k}K
+k=1 ←KMeansK{[f vis,o
+i
+, f text,o
+i
+] | yo
+i,c = 1}
+6:
+for k = 1 to K do
+7:
+if |Gc,k| ≥2 then
+8:
+(mvis
+c,k, mtext
+c,k ) ←
+1
+|Gc,k|
+X
+i∈Gc,k
+(f vis,o
+i
+, f text,o
+i
+)
+9:
+M ←M ∪{(mvis
+c,k, mtext
+c,k )}
+10:
+end if
+11:
+end for
+12:
+end for
+13:
+return Detach(M)
+14: end function
+15: for each training epoch e do
+16:
+Me ←BuildBank(Do, ΨEMA, C, K)
+17:
+Keep Me fixed throughout epoch e
+18: end for
+19:
+▷Rebuild using the selected checkpoint
+A.3
+C2MPB Construction and Update
+For Food-101 and Hateful Memes, each complete training
+sample is assigned only to its single ground-truth class. Fol-
+lowing label-specific prototype construction in multilabel
+learning (Zhang and Wu 2015; Hang et al. 2022), a complete
+MM-IMDb sample participates in the prototype construction
+of class c whenever yo
+i,c = 1. The same sample may therefore
+participate once, at full weight, in the class-wise clustering
+of multiple positive genres, whereas negative labels do not
+create class membership.
+Algorithm 1 summarizes the construction and update of
+C2MPB. Within each class, K-means is performed on the
+concatenated visual and textual features of its associated
+complete training samples. The shared cluster assignment
+Gc,k is then used to average the visual and textual features
+separately within the same cluster, producing the paired pro-
+totype (mvis
+c,k, mtext
+c,k ). Consequently, the two prototype banks
+preserve visual–textual correspondence through their shared
+cluster membership.
+Only complete samples from the training split are used
+to construct the bank. Clusters containing fewer than two
+samples are treated as invalid and excluded from subse-
+quent retrieval. During training, the epoch-wise bank pro-
+vides paired prototypes for counterfactual modality comple-
+tion and prototype-conditioned optimization. Since the rep-
+resentation space evolves during training, the bank is rebuilt
+at the beginning of each epoch using complete-modality fea-
+tures extracted by the EMA model, whose parameters are
+updated with a decay rate of 0.999. Once constructed, the
+paired prototypes and cluster assignments are detached and
+kept fixed throughout the corresponding epoch; they are not
+directly optimized through back-propagation. Although the
+Dataset / Configuration
+K
+S
+Food-101, all configurations
+4
+3
+MM-IMDb, all configurations
+8
+3
+Hateful Memes, all configurations
+64
+5
+Table S3: Formal C2MPB configurations.
+Dataset
+Class-restricted
+Class-agnostic
+∆
+MM-IMDb
+55.38
+55.50
++0.12
+Food-101
+84.48
+84.54
++0.06
+Hateful Memes
+72.13
+70.16
+-1.97
+Table S4: Comparison of class-restricted and class-agnostic
+training retrieval under mixed missingness with η = 70%.
+EMA model continues to be updated during that epoch, its
+updated parameters affect the bank only when the bank is
+rebuilt at the beginning of the next epoch. After checkpoint
+selection, the bank is rebuilt once using the EMA model
+associated with the selected checkpoint, ensuring that the
+evaluation prototypes are consistent with the final represen-
+tation space. Validation and test samples are never involved
+in bank construction or updating.
+Table S3 reports the class-wise cluster budget K and the
+number of retrieved prototype pairs S used for each dataset
+and setting. Here, K specifies the maximum number of
+clusters per class, bounded by the available complete train-
+ing samples, with invalid clusters excluded. Accordingly, K
+is selected using mean validation performance over seeds
+{42, 43, 44} under mixed missingness (η = 70%), which
+covers both completion directions with 30% complete sam-
+ples. The selected K is fixed across all nine settings, with
+a maximum AUROC gap of 0.37 points on Hateful Memes
+relative to setting-specific validation selection. During train-
+ing, retrieval is restricted to prototype pairs associated with
+the ground-truth class (all positive labels for MM-IMDb), in-
+cluding CMC views. To assess this choice, we compare it with
+class-agnostic training retrieval under mixed missingness
+with η = 70% (Table S4). The latter changes performance
+by +0.12, +0.06, and -1.97 points on MM-IMDb, Food-101,
+and Hateful Memes, respectively, supporting class-restricted
+retrieval during training. During validation and test, retrieval
+instead compares the available modality with all valid pro-
+totype pairs and aggregates the class-agnostic Top-S pairs
+using Eqs. (5)–(6), without using labels.
+B
+Implementation Details
+Environment. Our implementation is based on Python
+3.12.13 and PyTorch 2.6.0 with CUDA 12.4. All experi-
+ments are conducted on a server equipped with eight NVIDIA
+GeForce RTX 4090 GPUs, with each experimental setting
+trained on a single GPU. The efficiency results reported in
+this work are measured on a single NVIDIA GeForce RTX
+4090 GPU. We employ the pretrained CLIP ViT-B/16 as the
+vision–language backbone for all three datasets.
+Model Configuration. The original parameters of the visual
+
+
+and textual encoders are frozen, and PaCoLA is inserted only
+into the last two Transformer blocks of both encoders. For
+MM-IMDb, we adapt the query and key projections with a
+rank of 4 for the shared, vision-specific, and text-specific
+branches. For Food-101, the query and value projections
+are adapted with the same rank configuration. For Hateful
+Memes, PaCoLA is applied to the key and value projec-
+tions with a rank of 8 for all three branches. During training,
+only the inserted low-rank modules and the classifier are op-
+timized. C2MPB, CMC, and SSBD introduce no additional
+trainable parameters. Therefore, PaCoLA maintains the same
+number of trainable parameters as the MoRA baseline.
+Training Configuration. All models are optimized using
+AdamW with β1 = 0.9, β2 = 0.98, and ϵ = 10−8. We adopt
+cosine learning-rate decay with a linear warm-up over the
+first 10% of the training steps. For MM-IMDb and Food-
+101, the models are trained for 20 epochs with a batch size
+of 256, an initial learning rate of 0.01, and a weight decay of
+0.02. For Hateful Memes, training is performed for 5 epochs
+with a batch size of 16, an initial learning rate of 0.01, and a
+weight decay of 0.1.
+Additional Details on the Compared Methods. We provide
+additional details of the compared methods briefly listed in
+the main paper. CoOp (IJCV 2022) (Zhou et al. 2022) re-
+places hand-crafted context words with learnable continuous
+vectors to adapt a frozen vision–language model to down-
+stream recognition tasks. MMP (CVPR 2023) (Lee et al.
+2023) assigns missing-aware prompts to different modality-
+availability patterns while keeping the multimodal back-
+bone frozen. MaPLe (CVPR 2023) (Khattak et al. 2023)
+learns coupled deep prompts in both the vision and lan-
+guage branches to jointly adapt their representation spaces.
+DePT (CVPR 2024) (Zhang et al. 2024) separates base-
+specific knowledge in a decoupled feature space to miti-
+gate channel bias while preserving task-shared knowledge.
+DCP (NeurIPS 2024) (Hu et al. 2024) models inter-layer
+prompt dependencies, prompt–feature correlations, and com-
+plementary cross-modal semantics for recognition with miss-
+ing modalities. SyP (ICCV 2025) (Zhang et al. 2025) com-
+bines static prompts with input-dependent dynamic prompts
+to accommodate varying missing-modality conditions. More
+recently, MoRA (ICLR 2026) (Zhao et al. 2026) combines
+modality-shared and modality-specific low-rank components
+to facilitate cross-modal knowledge transfer while retaining
+modality-specific flexibility.
+Prototype Bank Construction. C2MPB is constructed ex-
+clusively from modality-complete samples in the training
+set. We perform class-wise K-means on the normalized joint
+visual–textual features and use the shared cluster assign-
+ments to generate paired visual and textual prototypes. Dur-
+ing training, the prototype bank is refreshed once per epoch
+using features extracted by an exponential moving average
+model with a decay rate of 0.999. After the best checkpoint is
+selected, the bank is reconstructed from the training set and
+kept fixed throughout evaluation. Validation and test samples
+are never used to construct or update the prototype bank.
+Auxiliary Objective Implementation. CMC is applied to
+modality-complete samples during training by artificially
+masking the visual or textual modality. The predictions of the
+Dataset
+η
+Image
+Text
+ρv
+ρt
+MM-IMDb
+(F1-Macro)
+50%
+100%
+50%
+0.95
+0.00
+50%
+100%
+0.00
+0.85
+75%
+75%
+0.75
+0.90
+70%
+100%
+30%
+0.95
+0.00
+30%
+100%
+0.00
+0.95
+65%
+65%
+0.85
+1.00
+90%
+100%
+10%
+1.00
+0.00
+10%
+100%
+0.00
+0.60
+55%
+55%
+0.90
+0.75
+Food-101
+(Accuracy)
+50%
+100%
+50%
+0.20
+0.00
+50%
+100%
+0.00
+0.65
+75%
+75%
+0.35
+0.35
+70%
+100%
+30%
+0.65
+0.00
+30%
+100%
+0.00
+0.75
+65%
+65%
+0.65
+0.05
+90%
+100%
+10%
+0.35
+0.00
+10%
+100%
+0.00
+0.40
+55%
+55%
+0.85
+0.35
+Hateful Memes
+(AUROC)
+50%
+100%
+50%
+0.65
+0.00
+50%
+100%
+0.00
+0.45
+75%
+75%
+1.00
+0.50
+70%
+100%
+30%
+0.55
+0.00
+30%
+100%
+0.00
+0.30
+65%
+65%
+0.65
+0.00
+90%
+100%
+10%
+0.50
+0.00
+10%
+100%
+0.00
+1.00
+55%
+55%
+0.60
+0.65
+Table S5: Validation-selected completion weights under dif-
+ferent overall missing ratios η. Image and Text denote the
+retention ratios of the corresponding modalities. Here, ρv is
+used for text-missing samples in Dv, whereas ρt is used for
+image-missing samples in Dt.
+corresponding complete samples are detached and used as
+consistency targets for the two counterfactual missing cases.
+SSBD is imposed on the shared and modality-specific re-
+sponses produced by all adapted attention projections. Both
+objectives are used only for training and do not alter the
+backbone architecture or introduce additional trainable pa-
+rameters at inference. As shown in Table S5, the completion
+weights ρv,ρt are selected according to modality availabil-
+ity. In the text-missing and image-missing settings, only the
+weight associated with the missing modality is activated. In
+the mixed-missing setting, both weights may be activated,
+with their magnitudes varying across datasets and missing
+ratios. This demonstrates adaptive completion across differ-
+ent modality-availability settings.
+Hyperparameter Selection. The adapted projections, low-
+rank dimensions, number of prototypes K, number of re-
+trieved prototypes S, and auxiliary loss weights λCMC,
+λSSBD are determined using the validation set. Once se-
+lected, all configurations are fixed before testing, and the test
+set is used only for final evaluation. We use the same dataset
+splits, missing-modality masks, and evaluation protocols as
+the corresponding baselines to ensure a fair comparison.
+
+
+Dataset
+Image
+Text
+MoRA
++C2MPB
++C2MPB+CMC
+Full PaCoLA
+MM-IMDb
+100%
+30%
+52.56
+52.57
+53.24
+53.56
+30%
+100%
+56.39
+55.75
+56.66
+57.65
+65%
+65%
+52.97
+53.40
+54.03
+55.38
+Food-101
+100%
+30%
+80.85
+81.22
+81.76
+81.77
+30%
+100%
+88.01
+87.84
+88.22
+88.73
+65%
+65%
+83.77
+83.81
+84.14
+84.48
+Hateful Memes
+100%
+30%
+69.43
+70.70
+68.93
+70.88
+30%
+100%
+70.68
+69.29
+67.90
+70.99
+65%
+65%
+70.15
+70.17
+71.32
+72.13
+Table S6: Extended progressive ablation at η = 70%. The best result in each row is highlighted in bold.
+Dataset
+Subset
+Samples
+Main
+Auxiliary
+Final
+Selected branch
+MM-IMDb
+Complete
+4,849
+62.67
+62.67
+62.67
+Global
+Image missing
+5,633
+51.33
+54.05
+54.05
+Global
+Text missing
+5,638
+45.19
+48.50
+48.52
+Global
+Overall missing
+11,271
+48.95
+51.56
+51.58
+Global
+Overall
+16,120
+53.76
+55.35
+55.38
+Global
+Food-101
+Complete
+6,815
+93.32
+93.32
+93.32
+Global
+Image missing
+7,950
+85.62
+85.45
+85.70
+Global
+Text missing
+7,951
+74.92
+75.26
+75.68
+Global
+Overall missing
+15,901
+80.27
+80.35
+80.69
+Global
+Overall
+22,716
+84.19
+84.24
+84.48
+Global
+Hateful Memes
+Complete
+300
+75.88
+75.88
+75.88
+Main
+Image missing
+350
+71.41
+69.43
+71.41
+Main
+Text missing
+350
+69.88
+69.69
+69.88
+Main
+Overall missing
+700
+70.96
+68.92
+70.96
+Main
+Overall
+1,000
+72.13
+70.92
+72.13
+Main
+Table S7: Subset-wise performance under mixed missingness (η = 70%). Main and Auxiliary denote predictions from the
+original and pseudo-complete features, respectively. Global fuses these predictions, while Final is the validation-gated selection
+between Main and Global. The best result in each row is highlighted in bold.
+C
+Additional Experiments and Analyses
+This section provides an extended analysis of PaCoLA be-
+yond the representative results reported in the main paper.
+We first extend the component ablations to all three missing-
+modality patterns at the 70% missing ratio. We then analyze
+the Main, Auxiliary, Global, and validation-gated Final pre-
+dictions; provide further analyses of the core components;
+and report robustness, computational cost, and qualitative
+results. All inference hyperparameters and the Main/Global
+selection are determined exclusively on the validation split
+and frozen before test evaluation.
+C.1
+Extended Component Ablation
+Table S6 extends the progressive ablation in the main pa-
+per from the mixed-missing setting to text-missing, image-
+missing, and mixed-missing settings. Full PaCoLA consis-
+tently outperforms the original MoRA baseline across all
+nine dataset-missing-pattern combinations, with improve-
+ments ranging from 0.31 to 2.41 points, and achieves the
+best result in every setting. The gains are particularly pro-
+nounced on MM-IMDb, reaching 1.00, 1.26, and 2.41 points
+under text-missing, image-missing, and mixed-missing set-
+tings, respectively. Although the intermediate progression is
+not strictly monotonic in every case, the complete system
+consistently improves upon MoRA. For example, on Hateful
+Memes, CMC benefits the mixed-missing setting but de-
+grades both single-missing variants. The subsequent intro-
+duction of SSBD recovers the lost performance, improving
+the text-missing and image-missing results from 68.93 to
+70.88 and from 67.90 to 70.99, respectively. These results
+demonstrate the system-level complementarity of the three
+components, while also showing that their individual effects
+vary across datasets and modality-availability patterns.
+C.2
+Branch and Fusion Analysis
+In this supplement, Main denotes the original PaCoLA pre-
+diction, Auxiliary denotes the prediction from the pseudo-
+complete feature, and Global denotes the fusion output of
+Eq. (16) in the main paper using the validation-selected
+weights ρv and ρt. Final is the validation-gated selection
+between Main and Global. For each setting, the weights and
+branch are selected on validation and fixed for all test sam-
+ples. Global is selected only if the lower bound of its 95%
+paired-bootstrap validation-gain interval over Main is pos-
+itive across 2,000 resamples. Otherwise, Final uses Main.
+Table 1 in the main paper reports Final.
+Table S7 compares Main, Auxiliary, and Final under the
+mixed-missing setting. CMC and SSBD optimize the adapted
+representations during training, so their benefits are retained
+by Main even when Global is not used. On Hateful Memes,
+these objectives improve Main from the MoRA baseline
+
+
+Text 
+Image 
+Mixed
+MM-IMDb
+Food-101 
+η = 0.5 η = 0.7 η = 0.9 η = 0.5 η = 0.7 η = 0.9
++349
++721
++428
++408
++551
++481
++412
++444
++658
++245
++324
++336
++73
+0
+0
++316
++500
++423
+MM-IMDb
+Food-101 
+η = 0.5 η = 0.7 η = 0.9 η = 0.5 η = 0.7 η = 0.9
++63
++115
++46
++54
++30
++26
++175
++84
++46
++64
++66
++190
++21
+0
+0
++131
++146
++208
+MM-IMDb
+Food-101 
+η = 0.5 η = 0.7 η = 0.9 η = 0.5 η = 0.7 η = 0.9
+-286
+-606
+-382
+-354
+-521
+-455
+-237
+-360
+-612
+-181
+-258
+-146
+-52
+0
+0
+-185
+-354
+-215
++800
+-800
+(a) Wrong → Right
+(b) Right → Wrong
+(c) Correction Gain
+Figure S1: Absolute prediction transitions from Main to the validation-gated Final prediction: (a) wrong-to-right transitions, (b)
+right-to-wrong transitions (shown as negative values), and (c) correction gain.
+Dataset
+Completion
+Metric
+Param.
+Size (MiB)
+MM-IMDb
+Linear mapper
+52.76
+525,312
+2.00
+MLP mapper
+52.65 1,050,624
+4.01
+Paired-instance
+52.04
+0
+37.30
+Single-modality 52.54
+0
+1.43
+C2MPB
+53.40
+0
+0.72
+Food-101
+Linear mapper
+82.97
+525,312
+2.00
+MLP mapper
+83.32 1,050,624
+4.01
+Paired-instance
+83.45
+0
+71.75
+Single-modality 83.50
+0
+3.04
+C2MPB
+83.81
+0
+1.58
+Hateful Memes
+Linear mapper
+70.03
+525,312
+2.00
+MLP mapper
+70.06 1,050,624
+4.01
+Paired-instance
+69.84
+0
+9.96
+Single-modality 70.17
+0
+0.98
+C2MPB
+70.17
+0
+0.50
+Table S8: Comparison of different modality completion op-
+erators under the mixed-missing setting with η = 70%.
+of 70.15 to 72.13. Auxiliary reaches 70.92, which remains
+above MoRA but is 1.21 points lower than the improved
+Main. Since fusion provides no reliable validation gain, Fi-
+nal selects Main rather than Global.
+As a complement to Fig. 3 (A) in the main paper, the cor-
+rection ratio measures the one-sided potential of modality
+completion before final branch selection, namely the propor-
+tion of incorrect main predictions corrected after completion.
+It therefore differs from both the overall metric gain and the
+actual transition from main prediction to final prediction.
+Figure S1 further reports the absolute wrong-to-right and
+right-to-wrong transitions from Main to validation-gated Fi-
+nal. Across the displayed settings, wrong-to-right transitions
+consistently outnumber right-to-wrong transitions. The gains
+are larger under severe text-missing or mixed-missing set-
+tings, while image-missing settings show smaller changes.
+Hateful Memes and some Food-101 settings are omitted be-
+cause Final retains Main in these cases, resulting in no pre-
+diction transitions. Its improvement over MoRA is instead
+realized through the PaCoLA-trained Main representation.
+C.3
+Further Analysis of Core Components
+C2MPB: Completion Operator Comparison. We compare
+C2MPB with four alternative completion operators under the
+same MoRA backbone and evaluation protocol. The linear
+and MLP mappers learn global cross-modal transformations
+from the available-modality feature to the missing modal-
+ity, and therefore introduce additional trainable parameters.
+The paired-instance method stores all complete-sample fea-
+ture pairs. Given an available feature, it retrieves its nearest
+neighbors and aggregates their paired features from the miss-
+ing modality. Although parameter-free, its storage scales with
+the number of complete samples. Single-modality clustering
+instead constructs the two prototype banks independently and
+performs cross-modal retrieval in the shared feature space,
+without explicitly preserving the visual-textual correspon-
+dence of complete samples. C2MPB clusters complete fea-
+ture pairs into compact paired prototypes and retrieves the
+missing-side prototypes using similarities computed on the
+available side. Both clustering and retrieval are nonparamet-
+ric, so C2MPB introduces no trainable parameters.
+As shown in Table S8, C2MPB outperforms the strongest
+alternative by 0.64 and 0.31 points on MM-IMDb and Food-
+101, respectively, and matches the best result on Hateful
+Memes. It requires only 0.50–1.58 MiB of storage, com-
+pared with 9.96–71.75 MiB for the paired-instance mem-
+ory. These results indicate that preserving cross-modal cor-
+respondence at the prototype level provides a favorable trade-
+off between effectiveness and efficiency: C2MPB retains the
+complementary information of paired examples while sup-
+pressing instance-level redundancy, without introducing an
+additional learnable global mapper. Furthermore, within the
+full PaCoLA framework with both CMC and SSBD, replac-
+ing single-modality clustering with C2MPB yields gains of
+1.26, 0.92, and 1.72 points on MM-IMDb, Food-101, and
+Hateful Memes, respectively.
+CMC: Ablation of Calibration Supervision and Teacher
+Detachment. To analyze the internal design of CMC within
+the full PaCoLA framework, we keep C2MPB and SSBD
+unchanged and vary only the supervision signals and teacher-
+detachment operation used by CMC. Table S9 compares pre-
+diction consistency alone, ground-truth supervision alone,
+their combination, and the corresponding variant without
+teacher detachment. The combined objective achieves the
+best performance on all three datasets. The improvement is
+particularly pronounced on Hateful Memes, where it im-
+proves performance by 2.36 AUROC points, demonstrat-
+ing that prediction consistency and label supervision pro-
+
+
+Dataset
+KL only Label only KL+label No detach
+MM-IMDb
+55.17
+55.15
+55.38
+54.33
+Food-101
+84.46
+84.44
+84.48
+84.25
+Hateful Memes
+68.71
+69.77
+72.13
+68.77
+Table S9: CMC objective decomposition within the full Pa-
+CoLA under the mixed-missing setting with η = 70%.
+Dataset
+Standard
+LOO
+Own Top-S
+MM-IMDb
+55.3752
+55.3731
+82.34%
+Food-101
+84.4779
+84.4735
+99.32%
+Hateful Memes
+72.1274
+72.0062
+74.74%
+Table S10: CMC self-inclusion analysis under the mixed
+missingness with η = 70%.
+vide complementary guidance for recovering complex cross-
+modal semantics. Moreover, removing teacher detachment
+consistently decreases performance by 1.05, 0.23, and 3.36
+points across the three datasets. These results suggest that
+updating the complete-modality prediction together with the
+counterfactual predictions weakens its role as a stable cali-
+bration reference during optimization.
+CMC: Self-Inclusion Analysis. To investigate whether
+CMC relies on retrieving prototypes containing the query
+itself, we compare standard prototype construction with a
+leave-one-out (LOO) variant, where each query is excluded
+from the construction of its corresponding retrieval proto-
+types. Table S10 reports the performance of both settings,
+together with Own Top-S, which measures the proportion
+of queries whose own contributions are included in stan-
+dard Top-S retrieval. The results show relatively high self-
+inclusion rates across all three datasets, particularly on Food-
+101 (99.32%). Nevertheless, excluding query contributions
+leads to negligible performance drops of 0.0021, 0.0044,
+and 0.1212 points on MM-IMDb, Food-101, and Hateful
+Memes, respectively. This indicates that the performance of
+CMC is not substantially dependent on self-inclusion, even
+when such contributions frequently occur during retrieval.
+The consistent results under LOO further support the robust-
+ness of the proposed calibration mechanism.
+SSBD: Training Objectives and Semantic Reliability
+Weighting. Table S11 evaluates SSBD’s two objectives and
+reliability-weighting strategy. Jointly applying Lsc and Lsep
+consistently outperforms either objective alone. Compared
+with the stronger individual objective, the full configuration
+improves performance by 0.54, 0.73, and 0.50 points on MM-
+IMDb, Food-101, and Hateful Memes, respectively. This in-
+dicates that organizing shared responses toward category-
+consistent representations while reducing their directional
+overlap with modality-specific responses provides a more ef-
+fective constraint for SSBD. Replacing reliability weighting
+with uniform weighting further decreases performance by
+0.66, 0.84, and 0.36 points, respectively. Weighting missing-
+modality samples according to the semantic reliability de-
+rived from C2MPB retrieval similarities assigns greater in-
+Dataset
+Lsc
+Lsep
+Both
+Uniform
+MM-IMDb
+54.84
+54.69
+55.38
+54.72
+Food-101
+83.75
+83.53
+84.48
+83.64
+Hateful Memes
+71.63
+71.47
+72.13
+71.77
+Table S11: SSBD component and reliability ablation under
+the mixed-missing setting with η = 70%.
+Mod.
+SSBD
+Rank
+Var.
+Near-zero
+CKA↓
+Vision
+w/o
+7.585
+56.506
+0
+0.2095
+Vision
+w/
+7.586
+53.542
+0
+0.1793
+Text
+w/o
+6.504
+90.614
+0
+0.3066
+Text
+w/
+6.493
+89.724
+0
+0.2630
+Table S12: SSBD representation diagnostics on MM-IMDb
+under mixed-missing setting with η = 70%. Rank, variance,
+and zero dimensions assess shared-response collapse, while
+CKA measures shared–specific redundancy (↓).
+fluence to samples that are better aligned with their retrieved
+paired prototypes, whose counterparts are therefore more
+credible for shared-semantic recovery. This weighting pro-
+vides SSBD with more reliable training signals while limiting
+the influence of weakly matched prototype completion.
+SSBD: Response Diagnostics. Table S12 examines whether
+the reduced shared-specific overlap produced by SSBD can
+be attributed to a trivial collapse of the shared responses.
+Effective rank (Rank) measures the dimensional diversity re-
+tained by the shared representation, response variance (Var.)
+reflects its variation across samples, and the near-zero ratio
+(Near-zero) detects whether the shared branch is suppressed
+toward zero. Linear CKA measures the representation sim-
+ilarity between the modality-shared and modality-specific
+responses, a lower value indicating less linear redundancy.
+On MM-IMDb, applying SSBD leaves the shared effec-
+tive rank nearly unchanged from 7.585 to 7.586 for vision
+and from 6.504 to 6.493 for text. The response variance re-
+mains substantial, and neither modality produces near-zero
+responses. Meanwhile, shared–specific CKA decreases from
+0.2095 to 0.1793 for vision and from 0.3066 to 0.2630 for
+text, corresponding to relative reductions of 14.42% and
+14.22%, respectively. These results indicate that SSBD re-
+duces the linear redundancy between modality-shared and
+modality-specific responses while preserving the dimen-
+sional diversity and nontrivial variation of the shared rep-
+resentation. The reduced overlap is therefore not explained
+by suppressing or collapsing the shared branch.
+C.4
+Robustness and Hyperparameter Sensitivity
+Loss-Weight Sensitivity. Table S13 varies one loss weight
+at a time while keeping all other settings fixed, where ×1
+denotes the default configuration. Removing either loss con-
+sistently reduces performance relative to the default, with
+particularly clear decreases when removing SSBD on MM-
+IMDb or CMC on Hateful Memes. MM-IMDb and Food-
+101 remain competitive under nonzero alternative weights,
+
+
+50
+400
+350
+300
+250
+200
+150
+100
+0
+2
+4
+6
+8
+DCP
+5.92M, 342.04ms
+MMP
+3.48M, 295.13ms
+PaCoLA
+0.16M, 90.87ms
+MoRA
+0.16M, 88.58ms
+Trainable Parameters (M)
+Latency (ms/sample)
+Figure S2: Comparison of trainable parameters and per-
+sample inference latency on Food-101 under the mixed-
+missing setting with η = 70%.
+Dataset
+Weight
+×0
+×0.5
+×1
+×1.5
+×2
+MM-IMDb
+λCMC
+55.11 54.60 55.38 55.77 55.83
+λSSBD
+54.03 55.18 55.38 55.26 55.20
+Food-101
+λCMC
+84.32 84.25 84.48 84.75 84.39
+λSSBD
+84.14 84.64 84.48 84.63 84.65
+Hateful Memes λCMC
+70.32 69.86 72.13 69.90 70.41
+λSSBD
+71.32 70.57 72.13 71.34 69.70
+Table S13: Sensitivity to the CMC and SSBD loss weights.
+All entries are validation-gated final metrics.
+achieving their best results of 55.83 at λCMC × 2 and 84.75
+at λCMC × 1.5, respectively. In contrast, Hateful Memes is
+more sensitive to both loss weights, and the default config-
+uration achieves the best result of 72.13 in both compar-
+isons. Overall, PaCoLA tolerates moderate weight variations
+on MM-IMDb and Food-101, whereas balanced CMC and
+SSBD supervision is more important for Hateful Memes.
+Random-seed Stability. Table S14 reports a three-seed
+comparison between MoRA and PaCoLA using CLIP ViT-
+B/32 under mixed missingness with η = 70%, using ran-
+dom seeds {42, 43, 44}. PaCoLA consistently outperforms
+MoRA, achieving gains of 1.80, 1.23, and 1.75 points
+on MM-IMDb, Food-101, and Hateful Memes, respec-
+tively. These gains are consistently observed across all three
+matched seeds, demonstrating that PaCoLA’s effectiveness
+is not specific to a particular backbone or driven by a single
+favorable run. Table S15 further extends the comparison to
+all 27 missing-modality settings using CLIP ViT-B/16.
+Input
+Top-1
+Top-2
+Top-3
+Completed 
+“Japanese 
+Strawberry 
+Shortcake Recipe | 
+TasteSpotting”
+“Easy Guacamole 
+Recipe”
+“Spaghetti 
+Bolognese - My 
+Version! | Films”
+"Spaghetti 
+Bolognese |
+VegWeb.com”
+“Easy Spaghetti 
+Bolognese | Plain 
+Chicken”
+“Easy!Tasty!Basic 
+Spaghetti 
+Bolognese Sauce I 
+COOKPAD”
+“Grilled Salmon 
+with  Cheese Sauce 
+Recipe 
+| Taste of Home”
+“Cured Salmon”
+“Honey 
+Ginger Grilled 
+Salmon Recipe”
+“Grilled Salmon 
+with Honey Dill
+ Sauce | 
+Culinary Mamas”
+Text Missing
+Image Missing
+Figure S3: Qualitative visualization of C2MPB retrieval
+and completion on Food-101 under the mixed-missing set-
+ting with η = 70%. Retrieved prototypes and completed
+representations are displayed using their nearest complete-
+modality training samples in the corresponding modalities.
+Method
+Dataset
+Run 1 Run 2 Run 3 Mean ± Std
+MoRA
+MM-IMDb
+51.21 51.01 50.36 50.86 ± 0.44
+Food-101
+80.99 80.95 80.93 80.96 ± 0.03
+Hateful Memes 68.98 69.35 69.94 69.42 ± 0.48
+PaCoLA
+MM-IMDb
+52.36 52.35 53.27 52.66 ± 0.53
+Food-101
+82.14 82.38 82.05 82.19 ± 0.17
+Hateful Memes 70.76 70.98 71.77 71.17 ± 0.53
+Table S14: Three-seed comparison (seeds 42, 43, and 44)
+between MoRA and PaCoLA using CLIP ViT-B/32 under
+the mixed missingness with η = 70%.
+C.5
+Efficiency and Resource Cost
+As shown in Fig. S2, PaCoLA preserves the parameter effi-
+ciency of MoRA while introducing only a marginal inference
+overhead. PaCoLA uses the same number of trainable param-
+eters as MoRA (0.16M), but increases the per-sample latency
+by only 2.29 ms (88.58 ms vs. 90.87 ms), corresponding to a
+relative overhead of approximately 2.59%. In contrast, MMP
+and DCP require substantially more trainable parameters
+and incur substantially higher inference latency. Although
+PaCoLA incurs additional training-time overhead for proto-
+type bank reconstruction, our measurements show that, under
+mixed missingness with η = 70%, EMA feature extraction
+and class-wise clustering take an average of 139, 122, and
+35 seconds per epoch on MM-IMDb, Food-101, and Hateful
+Memes, respectively, indicating a modest time cost. Together
+with the consistent performance improvements, these results
+show that PaCoLA improves incomplete-modality recogni-
+tion without increasing the trainable parameter count and
+with only a minor latency cost and modest prototype bank
+reconstruction overhead.
+C.6
+Qualitative Analyses
+Cross-Modal Prototype Retrieval and Completion. Fig-
+ure S3 visualizes C2MPB on Food-101 under mixed-missing
+
+
+Dataset
+η
+Image
+Text
+MoRA
+PaCoLA
+Run 1
+Run 2
+Run 3
+Mean ± Std
+Run 1
+Run 2
+Run 3
+Mean ± Std
+MM-IMDb
+(Macro-F1)
+50%
+100%
+50%
+53.04
+53.73
+52.40
+53.05 ± 0.66
+56.74
+56.14
+56.03†
+56.30 ± 0.38
+50%
+100%
+57.93
+56.60
+57.27
+57.27 ± 0.67
+58.17
+57.81
+58.62†
+58.20 ± 0.41
+75%
+75%
+55.47
+55.47
+54.35
+55.10 ± 0.65
+57.62
+56.90
+57.43†
+57.32 ± 0.37
+70%
+100%
+30%
+51.40
+52.06
+49.16
+50.87 ± 1.52
+53.41
+53.49
+53.56†
+53.49 ± 0.08
+30%
+100%
+56.48
+55.48
+55.88
+55.95 ± 0.50
+57.91
+57.42
+57.65†
+57.66 ± 0.25
+65%
+65%
+52.39
+52.73
+52.74
+52.62 ± 0.20
+54.34
+54.44
+55.38†
+54.72 ± 0.57
+90%
+100%
+10%
+49.16
+49.59
+49.51
+49.42 ± 0.23
+52.68
+51.95
+52.70†
+52.44 ± 0.43
+10%
+100%
+54.96
+54.19
+55.04
+54.73 ± 0.47
+55.49
+55.21
+55.51†
+55.40 ± 0.17
+55%
+55%
+51.56
+51.30
+51.26
+51.37 ± 0.17
+52.76
+53.61
+53.56†
+53.31 ± 0.48
+Food-101
+(Accuracy)
+50%
+100%
+50%
+83.64
+83.44
+83.43
+83.50 ± 0.12
+84.79†
+84.87
+84.92
+84.86 ± 0.07
+50%
+100%
+88.42
+89.06
+89.18
+88.89 ± 0.41
+89.78†
+89.67
+89.61
+89.69 ± 0.09
+75%
+75%
+85.88
+85.64
+85.22
+85.58 ± 0.33
+86.94†
+86.91
+86.98
+86.94 ± 0.04
+70%
+100%
+30%
+79.90
+80.58
+79.46
+79.98 ± 0.56
+81.77†
+81.60
+81.58
+81.65 ± 0.10
+30%
+100%
+87.81
+87.68
+87.67
+87.72 ± 0.08
+88.73†
+88.69
+88.85
+88.76 ± 0.08
+65%
+65%
+83.10
+83.11
+83.41
+83.21 ± 0.18
+84.48†
+84.34
+84.39
+84.40 ± 0.07
+90%
+100%
+10%
+76.80
+77.11
+76.95
+76.96 ± 0.16
+78.57†
+78.47
+78.70
+78.58 ± 0.12
+10%
+100%
+86.67
+86.63
+86.64
+86.65 ± 0.02
+86.83†
+86.90
+86.88
+86.87 ± 0.04
+55%
+55%
+80.72
+80.34
+80.54
+80.53 ± 0.19
+81.83†
+81.54
+81.80
+81.72 ± 0.16
+Hateful Memes
+(AUROC)
+50%
+100%
+50%
+71.15
+70.11
+71.37
+70.88 ± 0.67
+70.74
+71.98
+72.28†
+71.67 ± 0.82
+50%
+100%
+69.86
+70.25
+70.16
+70.09 ± 0.21
+71.13
+71.83
+71.95†
+71.64 ± 0.44
+75%
+75%
+70.08
+68.77
+69.75
+69.53 ± 0.68
+69.53
+69.78
+69.88†
+69.73 ± 0.18
+70%
+100%
+30%
+68.88
+68.07
+65.94
+67.63 ± 1.52
+70.54
+70.24
+70.88†
+70.55 ± 0.32
+30%
+100%
+69.87
+69.58
+69.60
+69.68 ± 0.16
+70.64
+70.70
+70.99†
+70.78 ± 0.19
+65%
+65%
+70.75
+69.06
+70.74
+70.18 ± 0.97
+70.87
+70.59
+72.13†
+71.20 ± 0.82
+90%
+100%
+10%
+66.68
+67.33
+68.28
+67.43 ± 0.80
+69.44
+68.97
+69.84†
+69.42 ± 0.44
+10%
+100%
+68.73
+68.48
+68.70
+68.64 ± 0.14
+69.13
+69.66
+69.76†
+69.52 ± 0.34
+55%
+55%
+66.81
+67.57
+67.38
+67.25 ± 0.39
+68.98
+69.05
+69.12†
+69.05 ± 0.07
+Table S15: Multi-run comparison between MoRA and PaCoLA under different missing-modality settings. Image and Text
+denote the corresponding modality-retention ratios. Mean and standard deviation are calculated over three random seeds (42,
+43, and 44). The results marked with † are the corresponding single-run results reported in the main paper.
+setting with η = 70%. Since prototypes and completed repre-
+sentations are feature vectors, we display each using its near-
+est complete training sample in the corresponding modal-
+ity. For text-missing samples, the available image retrieves
+the Top-S visual prototypes, whose paired textual proto-
+types are aggregated to recover the missing text; the reverse
+process is applied to image-missing samples. Across both
+cases, the retrieved samples remain semantically related to
+the inputs, while the completed samples are consistent with
+the target dish categories. This demonstrates that C2MPB
+can exploit paired cross-modal correspondences to recover
+category-consistent missing semantics.
+Discriminative Response Visualization. Figures S4–S6
+present challenging Food-101 samples under mixed-missing
+settings with η ∈{50%, 70%, 90%}. The spatial difference
+maps visualize the relative activations of MoRA and Pa-
+CoLA, where red and blue indicate regions more strongly
+activated by MoRA and PaCoLA, respectively. MoRA is
+frequently confused by visually similar categories that share
+ingredients, shapes, or presentation styles, such as crab cakes
+versus foie gras and paella versus fried rice. In contrast, Pa-
+CoLA correctly recognizes all displayed samples by produc-
+ing more category-relevant responses over the discriminative
+food regions. This behavior remains evident as the missing
+rate increases from 50% to 90%, indicating that PaCoLA can
+recover more discriminative semantics and maintain robust
+recognition under severe missing-modality conditions.
+D
+Generative AI Use Statement
+Generative AI tools were used during manuscript prepara-
+tion to assist with initial drafting, language refinement, and
+improvements in clarity and readability, including clearer ex-
+planations and smoother section transitions. All AI-assisted
+outputs were carefully reviewed, verified, and revised by the
+authors to ensure their accuracy and consistency with the un-
+derlying research. Generative AI did not replace the authors’
+scientific judgment or decision-making at any stage. The au-
+thors assume full responsibility for the entire manuscript.
+
+
+Figure S4: Qualitative comparison on challenging Food-101 samples under mixed-missing setting with η = 50%.
+Figure S5: Qualitative comparison on challenging Food-101 samples under mixed-missing setting with η = 70%.
+Figure S6: Qualitative comparison on challenging Food-101 samples under mixed-missing setting with η = 90%.

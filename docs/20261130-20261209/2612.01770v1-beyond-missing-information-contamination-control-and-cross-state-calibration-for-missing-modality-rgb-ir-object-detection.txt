@@ -1,0 +1,378 @@
+Title: Beyond Missing Information: Contamination Control and Cross-State Calibration for Missing-Modality RGB-IR Object Detection
+
+URL Source: https://arxiv.org/pdf/2612.01770v1
+
+Published Time: Wed, 02 Dec 2026 03:59:54 GMT
+
+Number of Pages: 8
+
+Markdown Content:
+# Beyond Missing Information: Contamination Control and Cross-State Calibration for Missing-Modality RGB–IR Object Detection 
+
+# Siqi Jiang 1, Xianhui Liu 2∗, Lingyun Hu 1
+
+> 1
+
+School of Computer Science and Technology, Tongji University 
+
+> 2
+
+College of Electronics and Information Engineering, Tongji University firstAuthor@2432013@tongji.edu.cn 
+
+Abstract 
+
+RGB-infrared (RGB-IR) object detectors typically assume that both modalities remain continuously available at infer-ence time, an assumption that is often violated in complex real-world environments. Beyond the inevitable loss of infor-mation, modality absence may also disrupt the internal feature processing of existing fusion architectures. Our analysis iden-tifies two sources of degradation: zero-input-induced feature contamination and state-dependent representations that are poorly compatible with a shared detection head. To address these issues, we propose a unified missing-modality RGB-IR detection framework comprising Modality-Aware Routing (MAR), State-conditioned Distribution Calibration (SDC), and Cross-state Semantic Constraint (CSC). MAR prevents invalid features from entering the fused representation. SDC improves the statistical compatibility of different modality states, while CSC regularizes their cross-state semantic con-sistency. We further establish a unified evaluation protocol and benchmark ten representative RGB-IR detectors under joint, RGB-only, IR-only, and mixed-state inference on LLVIP and M3FD. The results expose the limited robustness of ex-isting fusion methods and demonstrate that our framework substantially improves missing-modality performance while maintaining competitive complete-modality accuracy. 
+
+# Introduction 
+
+RGB-IR object detection exploits complementary appear-ance and thermal cues to achieve stronger performance than single-modality detection (Wang et al. 2024). However, most fusion-based detectors assume that both modalities remain available at inference time. Their performance degrades sub-stantially when sensor failure or environmental interference leaves only RGB or IR input, making robustness to modality absence an important yet insufficiently studied problem. Existing approaches to missing-modality inference gener-ally follow two strategies. A simple deployment-oriented so-lution replaces the unavailable modality with an all-zero ten-sor, preserving the original input interface(Yang et al. 2025b; Zhang, Wang, and Zhang 2026). In contrast, learning-based approaches attempt to reconstruct the missing modality, or transfer knowledge from complete-modality representations through distillation (Li, Ma, and Li 2026; Liu et al. 2025; Xi et al. 2026). Although reconstruction-based methods can partially compensate for lost semantic information, their per-formance depends on the quality of the recovered representa-
+
+> ∗
+
+Corresponding author. Copyright © 2027, Association for the Advancement of Artificial Intelligence (www.aaai.org). All rights reserved. 
+
+Figure 1: Empirical analysis of degradation under modal-ity absence. (a) All-zero inputs produce nontrivial backbone activations that contaminate the fused representation. (b) Normalized feature statistics and their corresponding AUC scores for distinguishing valid RGB features from zero-input-induced IR features. Most statistics provide limited separa-bility, while valid_ratio relies on a highly sensitive threshold. (c) Pairwise mean and scale discrepancies among joint, valid RGB, and valid IR representations, showing that cross-state statistical mismatch remains after invalid features are ex-cluded. (d) Detection performance under different modality configurations on M3FD. Fusing a valid RGB feature with a zero-input-induced IR feature performs worse than using the valid RGB feature alone. tion and does not necessarily ensure that the detector behaves consistently across different modality states. Our empirical investigation reveals two distinct degrada-tion mechanisms under modality absence. First, zero substi-tution causes invalid-feature contamination. As shown in Figure 1(a), an all-zero input still produces nontrivial back-bone activations, which enter the fusion module and distort the resulting representation. Figure 1(b) further compares the normalized statistics of valid and zero-input-induced features together with their corresponding AUC scores. Although sev-eral statistics exhibit different average values, most provide only limited discriminability, making post-hoc feature-level arXiv:2612.01770v1 [cs.CV] 1 Dec 2026 filtering unreliable. This contamination has a direct perfor-mance cost: as shown in Figure 1(d), fusing a valid RGB feature with a zero-input-induced IR feature reduces mAP 50 
+
+from 57.0 to 46.8 compared with using the valid RGB feature alone. Second, excluding invalid features does not elimi-nate cross-state representation mismatch. The joint rep-resentation is produced by multimodal fusion, whereas the valid RGB and valid IR representations are directly routed from their respective modality streams. As quantified in Fig-ure 1(c), measurable discrepancies remain in both channel-wise means and scales across all three modality-state pairs. These state-dependent statistics introduce an additional mis-match beyond the intrinsic information loss caused by modal-ity absence, increasing the difficulty of processing heteroge-neous representations with a shared detection head. Motivated by these findings, we formulate missing-modality detection as a joint problem of invalid-feature contamination control and cross-state representation calibra-tion. We propose a missing-modality robust RGB-IR de-tection framework with three complementary components. 
+
+Modality-Aware Routing (MAR) determines modality avail-ability before feature extraction and prevents features gen-erated from unavailable modalities from entering fusion. 
+
+State-conditioned Distribution Calibration (SDC) reduces state-dependent statistical mismatch among joint and single-modality representations, improving their compatibility with the shared detection head. Cross-state Semantic Constraint (CSC) further enforces semantic consistency among corre-sponding representations of the same scene across modality configurations. Together, MAR removes invalid-feature con-tamination, while SDC and CSC improve the statistical and semantic compatibility of different modality states. The contributions of this work are summarized as follows: 
+
+• We reveal two distinct causes of degradation under modality absence: zero-input-induced feature contamina-tion and cross-state statistical incompatibility before the shared detection head. 
+
+• We propose a unified RGB-IR detection framework consisting of Modality-Aware Routing (MAR), State-conditioned Distribution Calibration (SDC), and Cross-state Semantic Constraint (CSC), which jointly control invalid-feature contamination and improve cross-state sta-tistical and semantic compatibility. 
+
+• We establish a unified missing-modality evaluation pro-tocol and systematically benchmark ten representative RGB-IR detectors across diverse inference settings, pro-viding a unified basis for future robustness evaluation. Our framework further achieves improvements under modal-ity absence, where existing methods often suffer substan-tial degradation. 
+
+# Related Work 
+
+RGB-IR Multimodal Detection 
+
+RGB-IR detectors typically adopt dual-stream architectures to combine the appearance details of visible imagery with the illumination-robust thermal cues of infrared imagery (Zhu et al. 2025). Since the two modalities differ in visual charac-teristics, spatial registration, and feature distributions, recent studies mainly improve their interaction and alignment. One line of research focuses on learning complementary interactions while preserving modality-specific information. Early transformer-based methods such as CFT (Qingyun, Dapeng, and Zhaokui 2021) model intra- and inter-modality dependencies through global attention. Beyond direct inter-action, CMRFusion (Yang et al. 2025a) and CDDFuse (Zhao et al. 2023) decompose multimodal representations into shared and modality-specific components, aiming to retain complementary cues while reducing redundant fusion. An-other line addresses the spatial and semantic discrepancies between RGB and IR representations. Weakly aligned fusion method (Zhang et al. 2021) estimates cross-modal feature off-sets before aggregation, while DAMSDet (Guo et al. 2024) and CF-Deformable DETR (Fu et al. 2024) use deformable attention to adaptively establish spatial correspondence. Be-yond geometric misalignment, MDACL (Liu et al. 2026) addresses modality-dependent distribution and optimization discrepancies through hierarchical semantic guidance. Despite their different interaction and alignment mecha-nisms, these methods are predominantly developed under the assumption that both RGB and IR inputs are available at infer-ence time. When either modality is missing, this assumption no longer holds, and the resulting change in feature compo-sition cannot be adequately accommodated by the original architecture, leading to substantial performance degradation. 
+
+Multimodal Learning under Missing-Modality 
+
+Multimodal learning under missing modalities aims to main-tain reliable predictions when one or more input streams are unavailable at inference time. A common strategy is to ex-pose the model to incomplete modality combinations during training. Modality dropout randomly removes selected in-puts, encouraging the network to avoid over-reliance on a particular modality and generalize across different availabil-ity states. Scarf-DETR (Yang et al. 2025b) combines pseudo-modality dropout with modality-agnostic deformable atten-tion to support both complete and single-modality inference. Such methods improve robustness by augmenting the train-ing distribution with diverse modality states. Another line of work compensates for missing informa-tion through reconstruction, shared representation learn-ing, or consistency regularization. IPL (Lu et al. 2025) employs invertible prompt learning to generate content-preserving prompts for unavailable modalities from ob-served inputs. ShaSpec (Wang et al. 2023) learns shared and modality-specific representations with auxiliary alignment and modality-classification objectives. Tian et al. (Tian et al. 2025) simulate modality degradation and impose consistency between detectors receiving complete and degraded obser-vations. These approaches primarily improve robustness by recovering missing semantics or regularizing representations across modality conditions. Unlike reconstruction-based ap-proaches, our method does not attempt to recover the un-available modality. Instead, it directly regulates the repre-sentations generated under different modality states before they are processed by the shared detection head. Figure 2: Overview of the proposed missing-modality robust RGB-IR detection framework. 
+
+# Methods 
+
+Problem Formulation 
+
+Consider a standard RGB-IR object detector with a pair of images (Xrgb , X ir ) ∈ R3×H×W × R3×H×W . For each modality k ∈ { rgb, ir }, we introduce an availability indi-cator mk ∈ { 0, 1}, where mk = 1 denotes that the sensor observation is available and mk = 0 denotes modality ab-sence. To preserve the original dual-stream input interface, an unavailable modality is encoded by an all-zero placeholder. The actual network input is therefore defined as 
+
+eIk = mkXk + (1 − mk)0, (1) where 0 ∈ R3×H×W . Accordingly, eIk = Xk when the modality is available and eIk = 0 when it is absent. The modality availability vector m = ( mrgb , m ir ) in-duces three valid inference states: 
+
+S =
+
+
+
+S0 : mrgb = 1 , m ir = 1 (Joint) 
+
+S1 : mrgb = 1 , m ir = 0 (RGB-only) 
+
+S2 : mrgb = 0 , m ir = 1 (IR-only) (2) Let Gθ denote a generic RGB-IR detector parameterized by θ, which maps the input pair to a detection output: 
+
+ˆY S = Gθ
+
+eISrgb , eISir 
+
+
+
+, S ∈ { S0, S 1, S 2}, (3) where ˆY S denotes the detection prediction under modality state S, and Y denotes the corresponding ground-truth an-notations. A missing-modality robust detector is expected to minimize the detection loss over all valid modality states: 
+
+min 
+
+> θ
+
+X
+
+> S∈{ S0,S 1,S 2}
+
+Ldet 
+
+ ˆY S , Y 
+
+
+
+, (4) where Ldet denotes the standard object detection loss. 
+
+Overview 
+
+As illustrated in Figure 2, given a paired RGB-IR sample, a modality-dropout mechanism constructs the three modality states S0, S1, and S2 during training. The corresponding in-puts are processed by the dual-stream backbone, after which Modality-Aware Routing (MAR) selects either the multi-modal fusion path or the available single-modality path, pre-venting features generated from missing-modality placehold-ers from entering fusion. The routed representation F s 
+
+> MAR
+
+is then transformed by State-conditioned Distribution Calibra-tion (SDC) according to its modality state before being fed into the shared detection head. Meanwhile, Cross-state Se-mantic Constraint (CSC) applies LCSC to state-associated representations of the same scene, encouraging semantic consistency across modality states while preserving inter-scene discriminability. The detection and contrastive objec-tives are jointly optimized during training. 
+
+Modality-Aware Routing (MAR) 
+
+The purpose of Modality-Aware Routing (MAR) is to prevent features generated from unavailable modalities from contam-inating multimodal fusion. For modality k ∈ { rgb, ir }, the actual network input is defined as eIk = mkXk + (1 − mk)0,where mk indicates modality availability. Although eIk = 0
+
+when mk = 0 , passing this placeholder through a learned encoder Ek does not necessarily produce a silent feature: 
+
+Fk = Ek(eIk), Ek(0)̸ = 0. (5) As demonstrated in Figure 1, zero-input-induced features cannot be reliably distinguished from valid features in the feature space. MAR therefore uses sensor-status metadata to determine the availability vector m = ( mrgb , m ir ) be-fore feature extraction, which in turn specifies the current modality state S.Given the backbone features Frgb and Fir , MAR con-structs the state-dependent representation by conditionally selecting the valid processing path: 
+
+F S 
+
+> MAR
+
+=
+
+
+
+F(Frgb , F ir ), S = S0,Frgb , S = S1,Fir , S = S2,
+
+(6) where F(·, ·) denotes the multimodal fusion operator. This routing prevents zero-input-induced features from entering the fusion stage. Although MAR removes invalid-feature contamination, the resulting representations are still produced by hetero-geneous pathways: the joint state uses multimodal fusion, whereas the single-modality states originate from the RGB and IR streams, respectively. Their feature distributions therefore remain state-dependent before the detection head: 
+
+P (FMAR | Si)̸ ≡ P (FMAR | Sj ), i̸ = j. (7) This cross-state mismatch motivates SDC and CSC, which improve the statistical compatibility and semantic consis-tency of the routed representations, respectively. 
+
+State-conditioned Distribution Calibration (SDC) 
+
+Although MAR removes contamination of invalid fea-tures, its outputs are generated by heterogeneous fusion and single-modality pathways, resulting in state-dependent feature statistics. State-conditioned Distribution Calibration (SDC) therefore adopts a standardize-then-recalibrate strat-egy to improve the compatibility of these representations with the shared detection head. Given the routed feature 
+
+F S 
+
+> MAR
+
+∈ RC×h×w under modality state S, SDC first applies instance normalization without affine parameters. For each channel, the standardized feature is computed as: 
+
+bF S = F S 
+
+> MAR
+
+− μ(F S
+
+> MAR
+
+)
+
+q
+
+Var( F S
+
+> MAR
+
+) + ϵ, (8) where μ(·) and Var( ·) are calculated over the spatial dimen-sions. This operation removes sample-specific offsets and scales introduced by different representation pathways. SDC then applies a state-conditioned affine transformation: 
+
+F S 
+
+> SDC
+
+= γS ⊙ bF S + βS , S ∈ { S0, S 1, S 2}, (9) where γS , β S ∈ RC are learnable channel-wise parameters and ⊙ denotes element-wise multiplication. The parameters corresponding to the current modality state are selected ac-cording to S and optimized with the detection objective. By separating sample-level standardization from state-specific recalibration, SDC mitigates harmful statistical vari-ations across modality states while retaining the flexibility required by their different semantic content. 
+
+Cross-state Semantic Constraint (CSC) 
+
+SDC calibrates state-dependent feature statistics but does not explicitly preserve the semantic correspondence between representations of the same scene. To complement this statis-tical calibration, we introduce a Cross-state Semantic Con-straint (CSC) based on contrastive learning. For a joint-modality sample, the RGB feature, IR feature, and their fused representation are simultaneously available, corresponding to the pathways used under S1, S2, and S0,respectively. Before computing CSC, each representation is calibrated by SDC using the parameters associated with its corresponding modality state, yielding three state-associated views of the same scene. Representations from the same scene are treated as positive pairs, whereas those from dif-ferent scenes serve as negatives. Given the calibrated feature F S 
+
+> SDC ,i
+
+of the i-th joint-modality sample, we obtain its global representation as: 
+
+zSi = GAP( F S
+
+> SDC ,i
+
+)
+
+GAP( F S
+
+> SDC ,i
+
+) 2
+
+, S ∈ { S0, S 1, S 2}, (10) where GAP( ·) denotes global average pooling. Taking the joint-modality representation as the anchor, the cross-state contrastive loss is defined as: 
+
+LCSC = − 12M0
+
+> M0
+
+X
+
+> i=1
+
+"
+
+log exp 
+
+
+
+(zS0 
+
+> i
+
+)⊤zS1 
+
+> i
+
+/τ 
+
+PM0 
+
+> j=1
+
+exp 
+
+
+
+(zS0 
+
+> i
+
+)⊤zS1 
+
+> j
+
+/τ 
+
+
+
++ log exp 
+
+
+
+(zS0 
+
+> i
+
+)⊤zS2 
+
+> i
+
+/τ 
+
+PM0 
+
+> j=1
+
+exp 
+
+
+
+(zS0 
+
+> i
+
+)⊤zS2 
+
+> j
+
+/τ 
+
+#
+
+,
+
+(11) where M0 is the number of joint-modality samples in the batch and τ is the temperature parameter. Following the In-foNCE formulation, minimizing LCSC increases the similar-ity between representations of the same scene across modal-ity states while retaining inter-scene discriminability. 
+
+Training Strategy and Full Objective 
+
+Modality Dropout. During training, batch-level modality dropout is employed to construct the three modality states. For each mini-batch, a proportion p/ 2 of the samples is assigned to the RGB-only state S1 by setting mir = 0,another p/ 2 is assigned to the IR-only state S2 by setting 
+
+mrgb = 0, and the remaining 1 − p samples retain both modalities as S0. This strategy exposes the detector to all modality configurations and provides state-specific training samples for SDC. 
+
+Full Objective. For each sample i, the detection loss is com-puted under its assigned modality state S. The CSC loss is applied only to joint-modality samples in S0. The overall training objective is: 
+
+Ltotal = 1
+
+M
+
+> M
+
+X
+
+> i=1
+
+Ldet 
+
+ bY Si , Y i
+
+
+
++ λCSC LCSC , (12) where M denotes the batch size and λCSC balances the de-tection and CSC objectives. 
+
+# Experiments 
+
+Experimental Setup 
+
+Missing-Modality Evaluation Protocol. We evaluate each detector under three atomic modality states: S0, S 1, S 2,
+
+corresponding to joint, RGB-only, and IR-only inference respectively. For S1 and S2, the unavailable modality is Method Joint RGB-only 70%RGB / 30%IR 50%RGB / 50%IR 30%RGB / 70%IR IR-only APD ( ↓)mAP 50 mAP mAP 50 mAP mAP 50 mAP mAP 50 mAP mAP 50 mAP mAP 50 mAP ICAFusion 81.9 50.5 43.3 20.3 37.6 18.3 38.6 19.0 35.3 17.7 33.5 17.4 31.96 DAMSDet 79.6 52.8 66.7 42.5 58.9 36.8 44.0 27.0 35.5 21.4 25.3 13.6 24.54 MS2Fusion 90.2 63.3 75.2 49.1 68.8 44.1 62.7 39.8 59.3 37.1 52.8 31.1 23.06 ADCNet 80.2 49.5 2.0e-05 2.8e-06 22.0 12.8 34.2 19.9 53.9 31.8 72.2 43.1 27.98 MDACL 84.0 57.2 55.9 32.3 54.3 32.4 51.3 30.9 50.5 30.7 49.9 30.1 25.92 DEYOLO 82.6 54.9 44.9 26.4 39.0 23.9 36.8 22.4 33.9 21.4 31.3 19.6 32.16 TFDet 83.7 53.2 70.0 42.8 62.1 37.5 56.9 34.7 52.0 31.3 42.7 25.0 18.94 UniRGB-IR 59.7 37.7 2.9 1.4 3.9 2.0 6.4 3.4 7.1 3.7 8.8 4.7 34.66 RSDet 87.8 55.8 71.2 45.2 62.5 39.4 40.2 24.6 26.3 15.5 13.1 7.0 29.46 Scarf-DETR 84.9 53.8 68.4 40.2 67.0 39.4 64.0 38.1 62.1 37.0 60.3 36.2 15.62 Ours 84.4 57.6 78.4 50.6 77.3 50.4 75.4 49.3 73.7 48.2 72.5 47.5 8.40 
+
+Table 1: Quantitative results on M3FD under various missing-modality configurations. The best results are marked in bold , and the second-best results are underlined. APD ( ↓) denotes the Average Performance Drop relative to the joint modality state. replaced with an all-zero tensor. In addition to the three atomic states, we construct three mixed-state test compo-sitions: C70 /30 , C 50 /50 , C 30 /70 , where Cr/i denotes a test set containing r% RGB-only samples and i% IR-only sam-ples. For example, under C70 /30 , 70% of the test samples are assigned to S1, while the remaining 30% are assigned to 
+
+S2. These settings characterize deployment environments in which sensor availability varies across samples. For each mixed-state composition, we generate three inde-pendent random partitions. All compared methods are eval-uated on exactly the same partitions, and the reported result is averaged over the three trials. 
+
+Datasets and Metrics. We conduct experiments on two representative RGB-IR detection datasets, LLVIP (Jia et al. 2021) and M3FD (Liu et al. 2022), using their official data splits. LLVIP mainly contains low-light pedestrian scenes, where infrared observations are typically more informative than RGB inputs. M3FD covers more diverse scenes, weather conditions, and object categories, with relatively comple-mentary information across the two modalities. Detailed dataset statistics are provided in the Appendix. We report mAP and mAP 50 under each modality configu-ration, where mAP is averaged over IoU thresholds from 0.50 to 0.95 and mAP 50 denotes AP at an IoU threshold of 0.50. To summarize the relative degradation caused by modality absence, we define the Average Performance Drop (APD) :
+
+APD = mAP( S0) − 15
+
+X
+
+> C∈C miss
+
+mAP( C), (13) where Cmiss = {S1, S 2, C 70 /30 , C 50 /50 , C 30 /70 }. A lower APD indicates a smaller average performance loss relative to joint-modality inference. 
+
+Compared Methods. We systematically evaluate ten rep-resentative RGB-IR detectors covering five technical cate-gories: attention and interaction-based models, calibration and domain-specific models, enhancement and decoupling models, a foundation-model adapter, and a dedicated ro-bustness framework. The compared methods include ICA-Fusion (Shen et al. 2024), DAMSDet (Guo et al. 2024), MS2Fusion (Shen et al. 2025), ADCNet (He et al. 2023), MDACL (Liu et al. 2026), RSDet (Zhao et al. 2025), DEYOLO (Chen et al. 2024), TFDet (Zhang et al. 2024), UniRGB-IR (Yuan et al. 2025), and Scarf-DETR (Yang et al. 2025b). Among them, Scarf-DETR is specifically designed for missing-modality RGB-IR detection, while the remaining methods assume complete inputs in their original settings. All compared methods are reproduced using their offi-cial open-source implementations and recommended train-ing configurations. To ensure controlled comparison, all models use the same dataset splits and an input resolution of 
+
+640 × 640 during both training and evaluation. Detailed in-formation about these methods is provided in the Appendix. 
+
+Implementation Details. All experiments are imple-mented in PyTorch and conducted on NVIDIA RTX 4090 GPUs. For our method, optimization is performed using SGD with a momentum of 0.937 and a weight decay of 5 × 10 −4.The initial learning rate is set to 0.01 and decayed using a cosine annealing schedule. The modality-dropout ratio is set to p = 0 .3. The loss weight is set to λCSC = 0 .1. The input resolution is set to 640 × 640 .
+
+Robustness of Existing Detectors 
+
+Tables 1 and 2 show that strong performance under complete modalities does not necessarily imply robustness to modality absence. On LLVIP, most detectors exhibit highly asymmet-ric degradation, with substantially larger performance drops when IR is unavailable, reflecting their dependence on the more informative infrared modality in low-light scenes. On M3FD, although RGB and IR provide more complementary information, existing methods still degrade markedly under both single-modality and mixed-state settings. Scarf-DETR achieves lower APD than conventional fu-sion methods, demonstrating the benefit of explicitly train-ing for incomplete inputs. TFDet also exhibits comparatively strong robustness despite not being designed for modality absence, suggesting that suppressing interference in fused features may partially alleviate missing-modality degrada-tion. These observations motivate our explicit treatment of invalid-feature contamination and cross-state representation Method Joint RGB-only 70%RGB / 30%IR 50%RGB / 50%IR 30%RGB / 70%IR IR-only APD ( ↓)mAP 50 mAP mAP 50 mAP mAP 50 mAP mAP 50 mAP mAP 50 mAP mAP 50 mAP ICAFusion 96.9 60.8 11.7 5.4 33.9 19.2 50.1 28.7 66.7 38.9 95.3 56.6 31.04 DAMSDet 97.6 68.0 15.7 5.8 43.1 26.2 60.6 39.6 74.3 49.9 97.3 67.2 30.26 MS2Fusion 96.3 63.8 4.2 2.1 28.7 19.6 48.4 33.2 67.4 46.1 95.8 64.1 30.78 ADCNet 96.4 62.8 9.6e-07 1.7e-07 27.3 18.1 45.3 29.7 63.8 41.7 95.3 61.6 32.58 MDACL 95.7 64.0 0.0 0.0 41.6 28.0 60.6 40.4 76.0 50.6 93.4 62.1 27.78 DEYOLO 96.3 63.8 0.0 0.0 44.9 30.2 63.6 42.3 78.6 52.0 95.6 63.2 26.26 TFDet 96.8 65.2 32.9 15.1 36.7 25.1 51.8 35.1 73.2 50.4 96.2 64.4 27.18 UniRGB-IR 89.8 53.9 0.0 0.0 3.4 1.6 9.1 3.0 11.4 3.8 16.2 5.3 51.16 RSDet 96.0 61.0 0.0 0.0 12.7 8.0 48.5 30.3 72.0 45.4 95.5 60.0 32.26 Scarf-DETR 95.6 62.3 78.5 43.3 80.3 46.7 83.8 52.0 86.4 56.6 90.3 59.2 10.74 Ours 97.3 65.7 84.8 46.5 90.1 54.3 92.9 58.6 94.7 61.5 96.5 64.9 8.54 
+
+Table 2: Quantitative results on LLVIP under various missing-modality configurations. The best results are marked in bold , and the second-best results are underlined. APD ( ↓) denotes the Average Performance Drop relative to the joint modality state. incompatibility. Further analyses of the degradation patterns and their causes are provided in the Appendix. 
+
+Comparison with State-of-the-Art Methods 
+
+Tables 1 and 2 compare our framework with representative RGB-IR detectors under joint, single-modality, and mixed-state settings. Our method achieves the best or competitive performance across nearly all configurations, demonstrat-ing a favorable balance between complete-modality accu-racy and missing-modality robustness. Under the joint state 
+
+S0, our method remains competitive with interaction-based detectors such as DAMSDet. This indicates that introducing robustness-oriented components does not impair the model’s ability to exploit complementary RGB and IR information. The advantage becomes more pronounced under modality absence. On LLVIP, our method achieves an mAP 50 of 84 .8% 
+
+in the RGB-only state, outperforming the dedicated robust-ness framework Scarf-DETR by 6.3 points, while several conventional fusion methods degrade severely when IR is unavailable. On M3FD, our method obtains mAP 50 scores of 
+
+78 .4% and 72 .5% under RGB-only and IR-only inference, re-spectively, compared with 75 .2% and 52 .8% for MS2Fusion. Our method also achieves the lowest APD on both datasets, indicating the smallest average degradation across missing and mixed-state configurations. These results show that the proposed framework preserves strong joint-modality perfor-mance while substantially improving reliability when either sensor becomes unavailable. 
+
+Qualitative Analysis 
+
+Figure 3 compares our method with representative detec-tors under joint, RGB-only, and IR-only inference. We se-lect MS2Fusion and MDACL on M3FD, and DAMSDet and TFDet on LLVIP, covering dense outdoor scenes and chal-lenging low-light conditions. On M3FD, the compared methods perform reliably under joint inputs but exhibit more missed detections and false pos-itives when only one modality is available. Their degradation is particularly evident in low-light RGB-only scenes and day-time IR-only scenes, where the remaining modality provides 
+
+Figure 3: Qualitative results under joint, RGB-only, and IR-only settings on M3FD (a-c) and LLVIP (d-f). Yellow and red ellipses indicate missed detections and false positives relative to the joint predictions, respectively. less discriminative information. In contrast, our method pre-serves most detections from the joint setting and produces more consistent predictions across the three modality states. A similar trend is observed on LLVIP. Although DAMS-Det and TFDet remain effective under IR-only inference, their performance deteriorates markedly when infrared input is unavailable. Our method yields predictions in the RGB-only configuration that are more consistent with those under the joint and IR-only states. These visual comparisons fur-ther demonstrate the improved cross-state stability of the proposed framework under modality absence. 
+
+Ablation Study 
+
+Core Components. Table 3 evaluates the contribution and compatibility of each component on M3FD. The baseline degrades sharply under modality absence, while introducing modality dropout substantially improves RGB-only and IR-only mAP 50 by 18.9 and 23.3 points, respectively, confirming Joint RGB-only IR-only Dropout MAR SDC CSC mAP 50 mAP mAP 50 mAP mAP 50 mAP Parameter 83.7 57.0 46.8 28.4 35.6 22.4 37.75M 
+
+✓ 82.5 56.1 65.7 42.7 58.9 39.4 37.75M 
+
+✓ 83.7 57.0 57.0 33.3 46.3 28.1 37.80M 
+
+✓ ✓ 81.4 52.4 72.1 45.6 67.8 43.7 37.80M 
+
+✓ ✓ ✓ 83.1 56.1 75.8 48.7 71.3 46.1 38.06M 
+
+✓ ✓ ✓ 85.4 58.5 65.2 43.2 60.1 38.6 38.06M 
+
+✓ ✓ ✓ ✓ 84.4 57.6 78.4 50.6 72.5 47.5 38.06M Table 3: Ablation study with configurations on M3FD. The best results are highlighted in bold .Metric w/o SDC w/ SDC Relative change Class Cons. ↑ 0.9354 0.9536 +1.95% Box IoU ↑ 0.8243 0.8506 +3.19% Center Dist. ↓ 3.7362 3.6048 -3.52% Size Diff. ↓ 6.8999 6.6938 -2.99% Reg. Dist. ↓ 7.5359 7.2902 -3.26% Table 4: Effect of SDC on cross-state prediction consistency. Both variants use the same modality-dropout and MAR set-tings, differing only in whether SDC is enabled. Ratio Joint RGB-only IR-only mAP 50 mAP mAP 50 mAP mAP 50 mAP 0% 85.4 58.5 65.2 43.2 60.1 38.6 10% 85.1 58.5 76.5 49.1 70.1 45.8 20% 84.6 57.9 77.4 50.1 71.7 46.8 30% 84.4 57.6 78.4 50.6 72.5 47.5 40% 84.1 56.8 77.6 50.5 72.8 47.6 80% 80.2 53.2 69.7 44.6 69.1 44.0 Table 5: Sensitivity analysis of the modality dropout ratio on M3FD under joint, RGB-only, and IR-only settings. the importance of exposing the detector to incomplete inputs during training. MAR further improves both single-modality states when combined with modality dropout. SDC provides consistent gains on top of dropout and MAR, increasing mAP 50 from 72 .1% to 75 .8% under RGB-only input and from 67 .8% to 71 .3% under IR-only input. Adding CSC further raises these scores to 78 .4% and 72 .5% ,while also recovering joint-state performance from 83 .1% to 
+
+84 .4% . These results show that SDC and CSC are compat-ible with the routing and dropout strategy rather than im-proving robustness at the expense of complete-modality ac-curacy. The full model achieves the best single-modality per-formance and the strongest overall balance across the three states, with only 0.31 M additional parameters. 
+
+Effect of SDC. Table 4 evaluates cross-state prediction consistency with and without SDC. All metrics are computed on the common set of object instances matched under both variants and across the three state pairs (S0, S 1), (S0, S 2),and (S1, S 2). SDC improves the class consistency rate from 
+
+0.9354 to 0.9536 and increases the cross-state box IoU from 
+
+0.8243 to 0.8506 . Meanwhile, the center, size, and regres-sion discrepancies decrease by 3.52% , 2.99% , and 3.26% , re-spectively. These consistent improvements indicate that SDC makes the state-dependent representations more compatible with the shared detection head. Further analyses in the Ap-pendix compare SDC with standard instance normalization and present the feature statistics across the joint, RGB-only, and IR-only states after calibration. 
+
+Sensitivity Analysis. Table 5 studies the modality dropout ratio on M3FD. Increasing the ratio from 0% to 30% sub-stantially improves RGB-only and IR-only mAP 50 by 13.2 and 12.4 points, respectively, with only a 1.0-point de-crease under joint inputs. Larger ratios yield little additional single-modality benefit while progressively reducing joint and RGB-only performance. We therefore set the dropout ratio to 30% as the best overall trade-off across the three modality states. 
+
+# Conclusion 
+
+This work investigates the robustness of RGB-IR object de-tection under modality absence. Rather than viewing missing modalities solely as a loss of information, we identify two additional sources of degradation: zero-input-induced fea-ture contamination and state-dependent representations that are insufficiently compatible with a shared detection head. Based on this diagnosis, we propose a unified framework comprising Modality-Aware Routing, State-conditioned Dis-tribution Calibration, and Cross-state Semantic Constraint, which jointly control invalid-feature propagation and im-prove the statistical and semantic compatibility of differ-ent modality states. We further provide a systematic eval-uation of representative RGB-IR detectors across diverse missing-modality inference settings. The results reveal that strong complete-modality performance does not necessarily imply robustness to modality absence, while the proposed framework substantially improves missing-modality perfor-mance and maintains competitive complete-modality accu-racy. These findings suggest that reliable multimodal percep-tion under modality absence requires not only coping with the inevitable loss of information, but also mitigating the repre-sentation mismatch induced by different modality states. We hope this perspective encourages the development of multi-modal systems that remain dependable under dynamic and imperfect sensing conditions. References 
+
+Chen, Y.; Wang, B.; Guo, X.; Zhu, W.; He, J.; Liu, X.; and Yuan, J. 2024. Deyolo: Dual-feature-enhancement yolo for cross-modality object detection. In International Conference on Pattern Recognition , 236–252. Springer. Fu, H.; Yuan, J.; Zhong, G.; He, X.; Lin, J.; and Li, Z. 2024. CF-Deformable DETR: An End-to-End Alignment-Free Model for Weakly Aligned Visible-Infrared Object De-tection. In IJCAI , 758–766. Guo, J.; Gao, C.; Liu, F.; Meng, D.; and Gao, X. 2024. Damsdet: Dynamic adaptive multispectral detection trans-former with competitive query selection and adaptive fea-ture fusion. In European Conference on Computer Vision ,464–481. Springer. He, M.; Wu, Q.; Ngan, K. N.; Jiang, F.; Meng, F.; and Xu, L. 2023. Misaligned RGB-infrared object detection via adaptive dual-discrepancy calibration. Remote Sensing , 15(19): 4887. Jia, X.; Zhu, C.; Li, M.; Tang, W.; and Zhou, W. 2021. LLVIP: A visible-infrared paired dataset for low-light vision. In 
+
+Proceedings of the IEEE/CVF international conference on computer vision , 3496–3504. Li, S.; Ma, L.; and Li, X. 2026. ModalPatch: A Plug-and-Play Module for Robust Multi-Modal 3D Object Detection under Modality Drop. arXiv preprint arXiv:2603.02481 .Liu, H.; Du, L.; Shi, Y.; Guo, Y.; Liu, X.; and Dan, H. 2025. Cross-Modal Distillation with Multi-Modal Fusion Networks for Remote Sensing Target Recognition Under Missing Modalities. In IGARSS 2025-2025 IEEE Interna-tional Geoscience and Remote Sensing Symposium , 1809– 1812. IEEE. Liu, J.; Fan, X.; Huang, Z.; Wu, G.; Liu, R.; Zhong, W.; and Luo, Z. 2022. Target-aware dual adversarial learning and a multi-scenario multi-modality benchmark to fuse in-frared and visible for object detection. In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition , 5802–5811. Liu, X.; Jiang, S.; Xie, Y.; Lin, Y.; and Liu, S. 2026. Modal-ity Dominance-Aware Optimization for Embodied RGB-Infrared Perception. arXiv preprint arXiv:2601.00598 .Lu, A.; Li, C.; Zhao, J.; Tang, J.; and Luo, B. 2025. Modality-missing RGBT tracking: Invertible prompt learning and high-quality benchmarks. International Journal of Computer Vi-sion , 133(5): 2599–2619. Qingyun, F.; Dapeng, H.; and Zhaokui, W. 2021. Cross-modality fusion transformer for multispectral object detec-tion. arXiv preprint arXiv:2111.00273 .Shen, J.; Chen, Y.; Liu, Y.; Zuo, X.; Fan, H.; and Yang, W. 2024. ICAFusion: Iterative cross-attention guided feature fu-sion for multispectral object detection. Pattern Recognition ,145: 109913. Shen, J.; Zhan, H.; Dong, S.; Zuo, X.; Yang, W.; and Ling, H. 2025. Multispectral state-space feature fusion: Bridging shared and cross-parametric interactions for object detection. 
+
+Information Fusion , 103895. Tian, C.; Yang, C.; Zhu, G.; Wang, Q.; and He, Z. 2025. Learning a robust RGB-Thermal detector for extreme modal-ity imbalance. Pattern Recognition Letters , 196: 1–8. Wang, H.; Chen, Y.; Ma, C.; Avery, J.; Hull, L.; and Carneiro, G. 2023. Multi-modal learning with missing modality via shared-specific feature modelling. In Proceedings of the IEEE/CVF conference on computer vision and pattern recog-nition , 15878–15887. Wang, H.; Qu, S.; Qiao, Z.; and Liu, X. 2024. KCDNet: Multimodal object detection in modal information imbal-ance scenes. IEEE Transactions on Instrumentation and Measurement , 73: 1–13. Xi, Y.; Lu, T.; Lu, J.; Kang, X.; and Li, S. 2026. Cross-modal Knowledge Distillation for Oriented Object Detection in Modality Missing Visible-Infrared Images. IEEE Trans-actions on Circuits and Systems for Video Technology .Yang, C.; Tian, C.; Zhu, G.; Wang, Q.; and He, Z. 2025a. CM-RFusion: Efficient Feature Decomposition for RGB-T Fusion via Cross Modality Mask Reconstruction. In 2025 IEEE In-ternational Conference on Multimedia and Expo (ICME) ,1–6. IEEE. Yang, S.; Xing, Y.; Zhang, S.; and Niu, Z. 2025b. On Modality Incomplete Infrared-Visible Object Detection: An Architecture Compatibility Perspective. arXiv preprint arXiv:2511.06406 .Yuan, M.; Cui, B.; Zhao, T.; Wang, J.; Fu, S.; Yang, X.; and Wei, X. 2025. Unirgb-ir: A unified framework for visible-infrared semantic tasks via adapter tuning. In Proceedings of the 33rd ACM International Conference on Multimedia ,2409–2418. Zhang, L.; Liu, Z.; Zhu, X.; Song, Z.; Yang, X.; Lei, Z.; and Qiao, H. 2021. Weakly aligned feature fusion for multimodal object detection. IEEE Transactions on Neural Networks and Learning Systems .Zhang, X.; Zhang, X.; Wang, J.; Ying, J.; Sheng, Z.; Yu, H.; Li, C.; and Shen, H.-L. 2024. TFDet: Target-aware fusion for RGB-T pedestrian detection. IEEE Transactions on Neural Networks and Learning Systems , 36(7): 13276–13290. Zhang, Z.; Wang, J.; and Zhang, L. 2026. Improved mm-Former for Liver Fibrosis Staging via Missing-Modality Compensation. In MICCAI Challenge on Comprehensive Analysis and Computing of Real-World Medical Images ,180–189. Springer. Zhao, T.; Yuan, M.; Jiang, F.; Wang, N.; and Wei, X. 2025. Removal then selection: A coarse-to-fine fusion perspective for RGB-infrared object detection. IEEE Transactions on Intelligent Transportation Systems .Zhao, Z.; Bai, H.; Zhang, J.; Zhang, Y.; Xu, S.; Lin, Z.; Timofte, R.; and Van Gool, L. 2023. Cddfuse: Correlation-driven dual-branch feature decomposition for multi-modality image fusion. In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition , 5906–5916. Zhu, H.; Dong, W.; Yang, L.; Li, H.; Yang, Y.; Ren, Y.; Zhu, Q.; Feng, Z.; Li, C.; Lin, S.; et al. 2025. WaveMamba: Wavelet-driven mamba fusion for RGB-infrared object de-tection. In Proceedings of the IEEE/CVF International Con-ference on Computer Vision , 11219–11229.

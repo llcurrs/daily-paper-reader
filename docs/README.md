@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-08 ~ 2026-12-07</span>
+      <span class="dpr-home-dashboard-kicker">2026-11-30 ~ 2026-12-09</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 12 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 7 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>6</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>5</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>2</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-07 09:11:23 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-09 01:53:33 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,9 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>本期共梳理12篇多模态方向新论文，精读6篇、速读6篇，重点集中在缺失模态下的多模态学习与情感分析。</p>
-<p>最值得看的是“缺失模态多模态情感分析”这一方向：分层语义学习与融合条件单模态学习两篇均获10.0分，从评分看，“用单模态补全、条件化融合”是当前较受认可的思路。</p>
-<p>普通读者可先读这两篇10分论文的方法部分，再快速浏览7分的推荐系统与生理信号预训练速读，判断是否贴合自己的应用场景。</p>
+<p>2026-11-30 至 12-09 期间，我们完成 7 篇多模态学习论文的筛选，精读 5 篇、速读 2 篇，重点关注模态缺失场景下的稳健性。最值得看的是两项精读研究：Context-Aware Generative Imputation 提出缺失模态场景下的上下文感知生成式填补，PaCoLA 用成对原型补全引导低秩适配，两者均获 10.0 分。普通读者可优先关注这两篇的填补与适配思路，并留意速读中 Robust3R 对不可靠多模态数据的三维重建讨论。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -80,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">6 篇</strong>
+    <strong class="dpr-home-dashboard-count">5 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Hierarchical Semantic Learning for Multimodal Sentiment Analysis with Missing Modalities">Hierarchical Semantic Learning for Multimodal Sentiment Analysis with Missing Modalities</span></li><li><span class="dpr-home-dashboard-paper-title" title="Fusion-Conditioned Unimodal Learning Improves Multimodal Performance with Missing Modalities">Fusion-Conditioned Unimodal Learning Improves Multimodal Performance with Missing Modalities</span></li><li><span class="dpr-home-dashboard-paper-title" title="Conditional Diffusion-Based Proxy Representation Recovery for BCVA Prediction with Missing SLO Modality">Conditional Diffusion-Based Proxy Representation Recovery for BCVA Prediction with Missing SLO Modality</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Context-Aware Generative Imputation for Robust Multimodal Learning in Missing Modality Scenarios">Context-Aware Generative Imputation for Robust Multimodal Learning in Missing Modality Scenarios</span></li><li><span class="dpr-home-dashboard-paper-title" title="PaCoLA: Guiding Low-Rank Adaptation with Paired-Prototype Completion for Visual Recognition with Missing Modalities">PaCoLA: Guiding Low-Rank Adaptation with Paired-Prototype Completion for Visual Recognition with Missing Modalities</span></li><li><span class="dpr-home-dashboard-paper-title" title="Beyond Missing Information: Contamination Control and Cross-State Calibration for Missing-Modality RGB-IR Object Detection">Beyond Missing Information: Contamination Control and Cross-State Calibration for Missing-Modality RGB-IR Object Detection</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">missing-mm <strong>6</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">missing-mm <strong>5</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -93,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">6 篇</strong>
+    <strong class="dpr-home-dashboard-count">2 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="CONCORD-Rec: Catalog-Conditioned Modality Utility for Semantic-ID Diffusion Recommendation">CONCORD-Rec: Catalog-Conditioned Modality Utility for Semantic-ID Diffusion Recommendation</span></li><li><span class="dpr-home-dashboard-paper-title" title="LingSante-Pulse: Unified Physiological Pretraining through Random-Feature Prediction and Cross-Modal Alignment">LingSante-Pulse: Unified Physiological Pretraining through Random-Feature Prediction and Cross-Modal Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Learning Multimodal Representations from Partially Paired, Small-Scale Data">Learning Multimodal Representations from Partially Paired, Small-Scale Data</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Robust3R: Feed-Forward 3D Reconstruction from Unreliable Multimodal Data">Robust3R: Feed-Forward 3D Reconstruction from Unreliable Multimodal Data</span></li><li><span class="dpr-home-dashboard-paper-title" title="Conformal Prediction with Nested Modality Masks">Conformal Prediction with Nested Modality Masks</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">missing-mm <strong>6</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">missing-mm <strong>2</strong></span></div>
 </section>
 </div>
 

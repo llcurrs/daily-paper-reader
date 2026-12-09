@@ -1,0 +1,882 @@
+Title: AnySyn: Making Unimodal Generators Any-to-Any Multimodal from Partially Observed Modalities
+
+URL Source: https://arxiv.org/pdf/2612.10851v1
+
+Published Time: Tue, 08 Dec 2026 05:47:50 GMT
+
+Number of Pages: 25
+
+Markdown Content:
+# AnySyn: Making Unimodal Generators Any-to-Any Multimodal from Partially Observed Modalities 
+
+## Guangyuan Li 1,2* Hongze Song 3*† Shengbo Gao 1,2 Tianming Du 1,2 Shuai Ke 4
+
+## Yifan Li 5 Wei Zhao 5 Zhiming Cui 6 Jiancheng Yang 1,2‡
+
+> 1
+
+ELLIS Institute Finland 2Aalto University 3Shanghai Jiao Tong University 4University of Helsinki 
+
+> 5
+
+The Second Xiangya Hospital 6ShanghaiTech University 
+
+## Abstract 
+
+Clinical data are rarely complete across modalities. Sites follow different protocols and acquire only the sequences a clinical question needs. Each sample therefore observes only some modalities, and different datasets observe dif-ferent ones. Prior methods cannot learn a joint model from such data. They train one generator per modality, re-quire complete samples, or fix which modalities serve as inputs. We present AnySyn, which learns one joint gener-ative model of all modalities from such partially observed data. The model performs any-to-any synthesis: given any subset of modalities, including the empty one, it generates the rest. AnySyn trains the joint model through its pro-jections onto the modalities each sample observes. With lightweight modality attention layers, AnySyn reuses an ex-isting unimodal generator, both its architecture and its pre-trained weights, and thereby turns it into a joint multimodal one. On volumetric brain MRI, AnySyn learns 5 modali-ties from 2 large-scale datasets, MR-RATE and BraTS, in which no sample has all 5. It improves generation quality over independent unimodal generators and joint-modeling baselines, and a blinded user study with clinicians supports its realism. More importantly, it synthesizes modalities that a dataset never contains, such as SWI for BraTS and T1ce for MR-RATE. Its synthetic data also train brain-tumor seg-mentation better than those of other generators. Exper-iments on natural images indicate that it applies beyond medical imaging. Code and model weights are available through https://github.com/HINTLab/AnySyn .
+
+## 1. Introduction 
+
+Clinical imaging often combines several modalities, such as MRI sequences [26]. Yet a patient rarely has all of them. Protocols differ between sites and clinical questions, 
+
+> *
+
+Equal contribution. 
+
+> †
+
+Most of the work was done during an Aalto Science Institute (AScI) research internship at ELLIS Institute Finland and Aalto University. 
+
+> ‡
+
+Corresponding author: jiancheng.yang@aalto.fi. (a) Existing methods                             
+
+> Independent generators
+> Completion models from scratch
+> Joint generative models from scratch Generation
+> Completion
+> (b) AnySyn
+> M1 M2 M3 M4
+> D1 D2
+> Completion
+> Generation
+> pretrained / scratch + modality attention
+> Observed Generated Missing Unsupported
+> Generation Completion Generation Completion
+> Observed Generated Missing Unavailable
+> M1 M2 M3 M4
+> D1 D2
+> M1 M2 M3 M4
+> D1 D2
+> M1 M2 M3 M4
+> D1 D2
+> pretrained / scratch
+> p(m1)p(m2)
+> m2m1
+> p(m2|m1)
+> m2m1
+> p(m1,m2)
+> m2m1
+> p(m2|m1)
+> p(m2)
+> p(m1,m2)
+> m2m1
+> p(m1)
+
+Figure 1. Comparison between AnySyn and existing methods. (a) Existing methods need complete samples, and either learn only part of the distribution or train from scratch. (b) AnySyn learns the joint distribution from incomplete samples of several datasets and can use a pretrained backbone. A missing modality is absent from a sample. An unavailable modality is absent from the dataset. 
+
+so each scan includes only the sequences its question re-quires. Datasets thus differ in which modalities they cover, 
+
+e.g ., BraTS [1, 2, 26] has no SWI, and MR-RATE [10] has no contrast-enhanced T1 (T1ce). Multimodal synthesis ad-dresses this problem through two tasks: Completion pro-duces the missing modalities, and generation produces new samples. Existing methods solve only part of it (Fig. 1a). Independent generators [31, 43] produce one modality at a time, so the generated modalities do not show the same anatomy. Completion models [21, 22, 32] produce the miss-ing modalities from the observed ones, but they cannot gen-erate new samples. Joint generative models learn several modalities together and support both tasks. However, they are not specifically designed for volumetric medical imag-ing [4, 11, 28, 30, 33] or need a condition, such as a segmen-tation mask [7]. More importantly, completion and joint 1arXiv:2612.10851v1 [cs.CV] 7 Dec 2026 generative models, in their original form, need complete samples for training. When no sample contains all modali-ties, these methods have nothing to train on. Both also train from scratch rather than reuse an existing generator. We therefore ask whether one joint model can learn from par-tially observed samples, synthesize any modalities from any others, and reuse an existing unimodal generator. To answer this question, we propose AnySyn . The core idea is to learn one joint distribution over all modalities, which serves both tasks and all training samples (Fig. 1b). Generation draws all modalities from this distribution, and completion draws the missing ones from its conditional given the observed ones. Both are cases of any-to-any synthesis. Its input is any subset, from none (generation) to all but one (completion). A partially observed sample supervises the projection of the joint distribution onto its observed modalities, the marginal distribution over them. To fit these projections, AnySyn excludes the unobserved modalities of each sample from the attention and the loss. Thus, no complete sample is required, and datasets with dif-ferent modalities train one model over all their modalities. Modalities never observed together, such as SWI and T1ce, are related only through shared modalities. On the network side, training a 3D generator is costly, and strong unimodal ones, such as MAISI-v2 [43], already exist. AnySyn reuses such a generator and makes it any-to-any multimodal. The generator processes each modality as one branch, and lightweight modality attention layers con-nect the branches. The modalities thus exchange informa-tion during generation, so the generated modalities show the same anatomy. The pretrained generator stays frozen, and only the new layers are trained. The same design can also be trained from scratch, at a higher FID (Tab. 2). We apply AnySyn to volumetric brain MRI with the pre-trained MAISI-v2 [43]. The resulting model supports any-to-any synthesis and learns from partially observed samples. In their original form, none of the compared baselines of-fers these capabilities together (Tab. 1). Trained on MR-RATE and BraTS together, one model covers all five of their modalities, although neither dataset has all five. It then fills in the modality each dataset lacks. In a blinded user study, clinicians judge these volumes real more often than those of a joint baseline (57.5% vs. 32.5%). Beyond these capa-bilities, AnySyn generates samples of higher quality than independent unimodal generators and joint generative mod-els on both datasets, while its modalities remain consistent. As training data for brain-tumor segmentation, its samples outperform those of other generators. In completion, the same model is comparable to a model trained only for com-pletion. Finally, it also carries over to natural images. In summary, our contributions are: (i) AnySyn learns one joint model of all modalities from partially observed sam-ples, each supervising the projection onto its own observed modalities. The same model then serves generation, com-pletion and every case in between. (ii) Lightweight modal-ity attention layers turn an existing unimodal generator into a multimodal one at the network level, without changing its architecture or weights. (iii) Extensive experiments show higher generation quality than the baselines, greater realism in a blinded user study, and synthetic data that better train tumor segmentation. Most notably, AnySyn synthesizes the modality each dataset lacks. 
+
+## 2. Related Work 
+
+MRI Generators. Current 3D medical image generators are built on diffusion and flow models [14, 19, 31]. MAISI and MAISI-v2 are such generators, based on latent diffu-sion and rectified flow [12, 43], and a released MAISI-v2 model covers brain MRI [27]. It generates one sequence per sample, so independently sampled sequences do not show the same anatomy. Methods that generate complete multi-modal samples instead design a dedicated network. Med-DDPM [7] generates the four BraTS sequences together, but only from a given segmentation mask. Other methods generate multimodal 2D slices by stacking all modalities into the input of one network [11, 34]. Such networks are trained on complete samples and do not reuse a pretrained unimodal generator. In contrast, modality attention layers turn such a generator into a multimodal one, keeping its ar-chitecture and pretrained weights. 
+
+MRI Completion Models. Different MRI sequences cap-ture complementary tissue properties, so many clinical anal-yses rely on several sequences acquired together [3, 26], and missing sequences impair such analyses [20]. Translation models map acquired sequences to a target one, for a fixed pair of contrasts [5] or as described by a text prompt [36], and learn conditional mappings rather than a joint distribu-tion. Completion methods train one network that maps any observed subset to the missing sequences, with GANs [32], Transformers [21], and diffusion models [22, 25]. Among them, CoPeDiT [22] infers the missing pattern and com-pletes 3D volumes with latent diffusion. However, they are trained on complete samples with some sequences hidden as targets [22, 32]. Partially observed samples are thus left un-used, and datasets that observe different modalities cannot be combined. Differently, AnySyn excludes the unobserved modalities of each sample from attention and the loss, so each sample supervises the projection of the joint distribu-tion onto its observed modalities. 
+
+Joint Multimodal Generative Models. Joint generative models learn several modalities together and support both generation and completion. Multimodal VAEs infer a shared latent variable from any observed subset [33, 38], but they trade sample quality against cross-modal coher-ence, which MMVAE+ mitigates with modality-specific la-2(a) Training θ backbone ϕ modality attention trainable frozen observed generated missing input no target 
+
+> Training Tuples m1
+> m2
+> m3
+> mK
+
+ℰ             
+
+> zτ1
+> ε2
+> zτ3
+> εK
+> θ/
+> shared backbone layer
+> ϕθ/
+> shared backbone layer
+> ϕ
+> Loss v1u1
+> L1
+> v2
+> mask
+> v3u3
+> L1
+> vK
+> mask
+> (b) Modality attention
+> features queries output
+> local keys & values global keys & values
+> m1
+> m2
+> m3
+> mK
+> /
+> queries blocked masked pooling low high
+> (c) Inference
+> p(mj,mk)
+> p(mk|mj)observed mjmk
+> mj
+> trained model (θ,ϕ)
+> τ: 0 → 1
+> Generation
+
+τ
+
+> Completion
+
+τ 
+
+> re-noise
+> Modality attention Modality attention
+
+Figure 2. Overview of AnySyn. (a) A shared backbone ( θ) processes each modality mk as one branch, and modality attention ( ϕ) connects the branches. Unobserved modalities enter as noise and are masked from the attention and the loss. (b) The tokens of all modalities attend to one another and to global tokens of each modality. (c) One model generates all modalities from noise or completes the unobserved ones. 
+
+tent subspaces [28]. Diffusion-based models improve sam-ple quality. MLD [4] learns a joint diffusion model over the concatenated latents of modality-specific autoencoders, and Diffuse Everything [30] gives each modality its own noise level, so that one model covers joint and conditional gener-ation. In their original form, both are trained on complete samples, and neither adapts a pretrained unimodal genera-tor. Other joint models learn from partially observed data, but with separate networks per modality. MDD [24] feeds noise for unobserved modalities and duplicates the encoder and decoder per modality. MUNI [40] and MUNITE [39] couple the modalities only through a shared latent variable, with one decoder per modality. None makes an existing uni-modal generator multimodal. AnySyn instead shares one backbone, which can be a pretrained unimodal generator, and exchanges features in every modality attention layer. 
+
+## 3. Method 
+
+3.1. Problem Formulation 
+
+Let M = {m1, . . . , mK } denote a complete multimodal sample, where mk is its data for modality k and K is the number of modalities. Let ¯M ⊆ M denote the unobserved modalities, which are missing from a sample or unavailable in its dataset. A sample then observes M \ ¯M, and it is partially observed when ¯M̸ = ∅.Any-to-any synthesis generates ¯M from M \ ¯M for any nonempty ¯M, and it covers two tasks. Generation observes no modality, so it draws a complete sample M from the joint distribution p(M). Completion observes M \ ¯M and samples ¯M from the conditional distribution p( ¯M | M \
+
+¯M), where ∅ ⊊ ¯M ⊊ M.Both tasks and all training samples come from one dis-tribution (Fig. 1 (b)). The conditional distribution is deter-mined by p(M). A partially observed training sample fol-lows the projection of p(M) onto its observed modalities, which is the marginal distribution p(M \ ¯M). Therefore, it is enough to learn p(M), and partially observed samples can be used to learn it. 
+
+3.2. Joint Modeling 
+
+To learn p(M), we propose AnySyn (Fig. 2). AnySyn uses an existing unimodal generator as a shared backbone for all modalities. Lightweight modality attention layers then connect the modalities. 
+
+Shared Backbone. Each modality is represented as zk =
+
+E(mk), where E is a frozen pretrained encoder for latent-space generation or the identity mapping for image-space generation. These representations must share spatial dimen-sions and channel count. The backbone with parameters θ
+
+is applied to each representation separately, so each modal-ity forms one branch (Fig. 2 (a)). The generator therefore keeps its architecture and can keep its pretrained weights. 
+
+Modality Attention. Modality attention layers with pa-rameters ϕ are inserted into the backbone and exchange fea-3tures across the branches (Fig. 2 (b)). At each spatial posi-tion i, a layer groups one token from each modality into 
+
+Hi. Since modalities are not always spatially aligned, it also uses global tokens G, one per modality, each averaged over all positions of that modality. The tokens in Hi then attend to Hi and G, and the result is added back, 
+
+eHi = Hi + Attn( Hi, G; B), (1) where B is an additive attention mask that removes the to-kens of unobserved modalities during training. Each token thus attends to at most 2K tokens, which keeps the layers lightweight. The added term is initialized to zero, so each layer initially preserves the backbone features. Layer de-tails are given in Suppl.Sec. A. Without these layers, the branches are independent, and the model can only generate each modality separately. With them, the prediction for each modality depends on the other modalities, so the model describes p(M) rather than sepa-rate distributions of single modalities. 
+
+3.3. Training through Projections 
+
+AnySyn trains the joint model through the projections of 
+
+p(M). For each sample, it excludes the unobserved modal-ities from the attention and the loss, so partially observed samples train the same model as complete ones. 
+
+Training Process. We use flow matching as an example. For each sample, we draw a shared time τ ∈ [0 , 1] and inde-pendent standard Gaussian noise ϵk for each modality. An unobserved modality uses this noise as input, while an ob-served modality combines the noise with its representation, 
+
+zkτ = (1 − τ )ϵk + τ zk. (2) Let zτ collect these inputs. The network jointly predicts ve-locities vkθ,ϕ (zτ , τ ; B) for all modalities, and each observed modality has the target velocity uk = zk − ϵk. The loss of one sample is the L1 error over its observed modalities, 
+
+ℓB = 1
+
+d
+
+X   
+
+> k:mk/∈¯M
+
+vkθ,ϕ (zτ , τ ; B) − uk
+
+> 1
+
+, (3) where d is the number of elements in the representations of the observed modalities. Training minimizes this loss over samples, noise, and times. For adaptation, we freeze θ and optimize ϕ. For training from scratch, we optimize both. 
+
+Target Distribution. Although AnySyn uses partially ob-served samples, the target distribution remains p(M). All other network operations act within each modality, so the attention mask in Eq. (1) makes the predictions for the ob-served modalities independent of the unobserved inputs. The loss in Eq. (3) also excludes the unobserved outputs. Hence ℓB and its gradients depend only on the observed data M \ ¯M. The expected loss is therefore the same under 
+
+p(M) and under the projection p(M \ ¯M). We assume that samples observing a subset of modalities follow the projec-tion onto it. Partially observed samples then supervise the projections of the same p(M), while complete samples su-pervise p(M) itself (derivation in Suppl.Sec. A). 
+
+Cross-Dataset Training. Since each partially observed sample supervises a projection of p(M), datasets with dif-ferent but overlapping modalities can also be trained to-gether. We take the union of their modality sets and train with the same objective, so no sample needs to contain all modalities of the union. We evaluate this setting on MR-RATE [10] and BraTS [1, 2, 26] in Sec. 4.3. 
+
+3.4. Any-to-Any Inference 
+
+The same learned distribution serves both tasks at inference (Fig. 2 (c)), since p(M) = p( ¯M | M \ ¯M) p(M \ ¯M). Both tasks therefore share one procedure, in which any subset of modalities, including the empty one, can be observed. We set B = 0 , so all modalities attend to one another. We encode the observed data M \ ¯M and initialize the representations of ¯M with independent Gaussian noise. We then integrate the velocity field dzkτ /dτ = vkθ,ϕ (zτ , τ ; 0) of the unobserved modalities from noise to data. At each step, we re-noise the observed representations to the current time with Eq. (2), so they act as the condition. Finally, we de-code the generated representations and combine them with the observed data. Generation is the case with no observed modality, where every modality starts from noise and noth-ing is re-noised. Sampling details are in Suppl.Sec. D. 
+
+## 4. Experiments 
+
+4.1. Setup 
+
+Data. We focus our evaluation on multimodal synthe-sis in medical imaging, using volumetric MRI from MR-RATE [10] and BraTS [1, 2, 26]. MR-RATE contains T1-weighted (T1w), T2-weighted (T2w), fluid-attenuated inversion recovery (FLAIR), and susceptibility-weighted (SWI) images, with partially observed modalities. To en-sure sufficient spatial resolution, we exclude studies whose reference grid has voxel spacing above 2 mm along any axis. We also exclude magnetic resonance angiography (MRA), which is available in only 161 studies. Following the official patient-level split, we retain 37 ,302 , 1,496 , and 
+
+2,320 complete samples for training, validation, and testing after filtering. AnySyn also uses 6,327 partially observed training samples. BraTS provides complete samples with T1w, contrast-enhanced T1w (T1ce), T2w, and FLAIR im-ages. It also contains tumor masks, allowing us to evalu-ate joint image-mask generation and downstream segmen-tation. For these tasks, we use the 1,251 annotated cases from the official training set, with a patient-level split of 4Table 1. Capabilities of the original methods ( ✓: yes; ×: no). Joint generation generates all modalities while modeling their de-pendencies. Completion uses observed modalities to generate missing ones. Incomplete data means joint training on samples with missing modalities. Adaptation reuses a pretrained generator for multimodal synthesis by updating a small set of parameters. In-dep.: independent generators (MAISI-v2/U-Net); DE: Diffuse Ev-erything. Baseline implementation details are provided in Sec. 4.1.                             
+
+> Method Joint generation Completion Incomplete data Adaptation Indep. [31, 43] ××××
+> MoPoE [33] ✓✓××
+> MMVAE+ [28] ✓✓××
+> MLD [4] ✓✓××
+> DE [30] ✓✓××
+> AnySyn ✓✓✓✓
+
+951 training, 60 validation, and 240 test cases. Preprocess-ing details of both datasets are provided in Suppl.Sec. B. Beyond medical imaging, we examine the applicability of AnySyn to other modality types through four 2D vi-sion benchmarks. Hypersim [29] provides rendered RGB images paired with depth, surface normals, and albedo. Taskonomy [41] provides real RGB images paired with depth, surface normals, and reshading. PolyMNIST [33] provides five views that share a digit label but are not spa-tially aligned. To cover the aligned setting, we construct AlignMNIST by rendering each MNIST [18] digit in four colors on CIFAR-10 [16] background crops. The digit re-tains the same shape and position. To evaluate learning from partially observed data, we hide some modalities in selected training samples from the 2D benchmarks. Hy-persim has 8,451 complete and 10 ,714 incomplete training samples; Taskonomy has 9,324 complete and 9,841 incom-plete training samples; PolyMNIST and AlignMNIST each have 30 ,000 complete and 30 ,000 incomplete training sam-ples. Validation and test samples remain complete. Details are provided in Suppl.Sec. C. 
+
+Implementation. We compare three AnySyn variants: training only the modality attention layers with a frozen pretrained backbone (AnySyn); this adaptation using only complete samples (AnySyn §); and training the backbone and the modality attention layers from scratch (AnySyn ‡). AnySyn and AnySyn ‡ use all available samples. These vari-ants use the MAISI-v2 architecture [43] for MRI and a U-Net [31] for 2D data. For 2D adaptation, we pretrain the U-Net on single-modality samples of each training set. We compare AnySyn with the baselines in Tab. 1. Inde-pendent generators (Indep.) use pretrained MAISI-v2 [43] weights for MR-RATE, fine-tuned weights for BraTS, and a modality-conditioned U-Net [31] trained from scratch on each 2D benchmark. MLD [4], MoPoE [33], MM-VAE+ [28], and Diffuse Everything (DE) [30] are joint gen-
+
+Table 2. Unconditional joint generation on MR-RATE and BraTS. FID, precision (P), and recall (R) are averaged over four MRI se-quences. MCoh measures cross-modal consistency relative to real data. AnySyn ‡ is trained from scratch; AnySyn § restricts adapta-tion to complete samples. Among the generators, best results are 
+
+bold with red shading, and second-best results are bold only.                                                                                  
+
+> Method MR-RATE BraTS FID ↓P(%) ↑R(%) ↑MCoh ↑FID ↓P(%) ↑R(%) ↑MCoh ↑
+> Real data 7.44 75.54 78.13 1.00 7.77 81.68 79.83 1.00 Indep. [43] 114.15 15.37 15.69 0.04 114.86 40.97 21.38 0.00 MLD [4] 108.33 69.57 25.82 1.03 78.29 84.38 18.50 1.00
+> MoPoE [33] 248.29 3.15 0.00 0.39 276.90 1.25 0.00 0.51 MMVAE+ [28] 225.47 3.58 0.00 0.56 235.44 0.06 0.00 0.61 DE [30] 280.83 13.80 0.29 0.07 141.69 37.98 4.23 0.97 AnySyn 52.71 70.14 49.35 0.99 48.46 88.59 31.94 1.01
+> AnySyn ‡63.98 72.97 41.56 1.00 56.65 87.90 32.72 1.00
+> AnySyn §52.91 68.29 48.79 0.98 48.46 88.59 31.94 1.01
+
+erative models trained from scratch. For completion, we ad-ditionally evaluate the independent generators with masked conditional training (Indep. M.) and CoPeDiT [22]. For cross-dataset comparisons, we adapt MLD, DE, MoPoE, and MMVAE+ to partially observed samples by using the observed modalities as inputs and supervising only ob-served targets. AnySyn, Indep., and MLD sample with 30 
+
+Euler steps, DE with 50 Heun steps, and CoPeDiT with 
+
+200 DDIM steps. In completion, AnySyn and MLD use the same resampling [23] ( 2 repeats) and reconstruction guid-ance (weight 0.20 ). The other baselines take the observed modalities as clean inputs, as in their papers, and therefore need neither. Details are provided in Suppl.Sec. D. 
+
+Metrics. We evaluate unconditional generation using Fréchet Inception distance (FID) [13], precision (P), and recall (R) [17]. Completion uses structural similarity (SSIM) [37] and peak signal-to-noise ratio (PSNR) [15] for MRI and RGB, depth accuracy δ1, and mean angu-lar error (mAE) for surface normals [9]. Digit coherence (Coh) [33] evaluates consistency through digit labels. For MRI and indoor scenes, we introduce Matching Coherence (MCoh) to assess cross-modal consistency using paired em-bedding correlations normalized by real-data correlations (Suppl.Sec. E). Downstream evaluation uses Dice [6] for tu-mor segmentation and δ1/mAE for depth/normal prediction. Further evaluation settings are provided in Suppl.Sec. F. 
+
+4.2. MRI Synthesis 
+
+Unconditional Generation. Tab. 2 shows that AnySyn improves generation performance over the compared base-lines on both MRI datasets, while maintaining cross-modal consistency with high MCoh values. The results across the variants also highlight the effectiveness of pretrained adaptation: AnySyn optimizes only the modality attention layers and achieves lower FID than AnySyn ‡ trained from 5Table 3. MRI completion with two missing modalities, aver-aged over all missing subsets. AnySyn ‡ is trained from scratch; AnySyn § restricts adaptation to complete samples. Within each column, best results are bold with red shading, and second-best results are bold only. Full results for one to three missing modali-ties are in Suppl.Tab. S4.                                                              
+
+> Method MR-RATE BraTS SSIM ↑PSNR ↑MCoh ↑SSIM ↑PSNR ↑MCoh ↑
+> Indep. M. [43] 0.77 20.36 1.01 0.87 23.44 1.00
+> MoPoE [33] 0.69 19.23 0.97 0.79 19.90 0.85 MMVAE+ [28] 0.67 18.69 0.95 0.79 19.84 0.80 MLD [4] 0.73 19.26 1.01 0.84 21.37 0.98 DE [30] 0.22 10.94 0.20 0.87 23.38 1.00
+> CoPeDiT [22] 0.55 14.87 0.72 0.62 11.16 0.01 AnySyn 0.75 19.62 0.99 0.86 21.92 0.99
+> AnySyn ‡0.75 19.13 1.00 0.87 22.74 1.00
+> AnySyn §0.75 19.36 0.99 0.86 21.92 0.99
+
+scratch. Using partially observed samples further improves performance on MR-RATE compared with AnySyn §. Per-modality generation results are provided in Suppl.Tab. S3. In contrast, DE shows markedly weaker generation per-formance on MR-RATE than on BraTS, with MCoh drop-ping from 0.97 to 0.07. This failure persists across multiple training runs despite adjustments (Suppl.Sec. D). 
+
+Completion. The same AnySyn checkpoints for uncon-ditional generation also support completion from different observed subsets. In Tab. 3, AnySyn outperforms most joint generative baselines in reconstruction with two miss-ing modalities and is comparable to the masked conditional baseline Indep. M. Results across variants show that up-dating only the modality attention layers still yields perfor-mance competitive with training from scratch. AnySyn thus supports both tasks (full results in Suppl.Sec. I). DE achieves competitive completion performance on BraTS but remains weak on MR-RATE. CoPeDiT performs poorly on MR-RATE and exhibits repeated tokenizer col-lapse during training on BraTS. The BraTS failures suggest that its reliance on a separately trained tokenizer can be-come a bottleneck for completion (Suppl.Sec. J). 
+
+4.3. Cross-Dataset Synthesis 
+
+We extend joint training to datasets with overlapping modalities. Using MR-RATE and BraTS, we evaluate syn-thesis of modalities absent from each source. Since no ground truth is available for T1ce in MR-RATE and SWI in BraTS, we evaluate these naturally missing modalities through a qualitative user study. For quantitative evalua-tion, we simulate missing modalities by excluding FLAIR from MR-RATE training and T2w from BraTS training. 
+
+Table 4. Cross-dataset MRI completion. We exclude FLAIR from MR-RATE training samples and T2w from BraTS training sam-ples, while each modality remains available in the other dataset. Baseline adaptations are detailed in Suppl.Sec. D. Within each col-umn, best results are bold .                                           
+
+> Method MR-RATE: FLAIR BraTS: T2w SSIM ↑PSNR ↑MCoh ↑SSIM ↑PSNR ↑MCoh ↑
+> MoPoE [33] 0.69 12.03 0.03 0.72 17.49 0.60 MMVAE+ [28] 0.72 12.25 -0.03 0.72 17.57 0.47 MLD [4] 0.75 15.28 0.17 0.77 19.42 0.94 DE [30] 0.48 14.24 0.18 0.13 7.99 0.20 AnySyn 0.84 19.08 0.61 0.80 19.44 0.98
+
+Table 5. MRI user study. Real (%): percentage judged real among all responses (MR-RATE: T1ce; BraTS: SWI). Anat.: cross-modal anatomical consistency; Lesion: lesion consistency across se-quences; Mask: agreement between the mask and visible lesion. The scores range from 1 to 4. Real T1ce and SWI references come from BraTS and MR-RATE, respectively. Among generators, best results are bold . Full results are provided in Suppl.Sec. D.                               
+
+> Method MR-RATE BraTS Real (%) Anat. ↑Real (%) Anat. ↑Lesion ↑Mask ↑
+> Real data 40.00 4.00 45.00 3.25 3.75 3.75 MLD [4] 35.00 2.71 30.00 3.00 3.47 3.40 AnySyn 75.00 3.63 40.00 3.13 3.81 3.63 T1ce SWI GT MLD AnySyn
+
+Figure 3. Comparison of unconditional T1ce and SWI generation in the user study. These images come from jointly generating all five MRI sequences after cross-dataset training. 
+
+Quantitative Evaluation. In Tab. 4, AnySyn consistently outperforms the joint-modeling baselines in reconstruction quality and cross-modal coherence. These results show that AnySyn can learn across datasets to synthesize modalities absent from each source’s training data. The low MCoh scores on MR-RATE further show that the baselines strug-gle with this cross-dataset synthesis task. 6Indep. MLD DE AnySyn 
+
+(a) Unconditional Generation (b) Completion: 2 Missing                          
+
+> FID
+> 0100 200 Hypersim Taskonomy PolyMNIST AlignMNIST
+> MCoh
+> 0.6 1.2 Hypersim Taskonomy
+> Coh (%)
+> 50 110 PolyMNIST AlignMNIST
+> RGB SSIM
+> 00.2 0.4 0.6 Hypersim Taskonomy
+> Coh (%)
+> 050 110 PolyMNIST AlignMNIST
+> 124.70 146.11 192.03
+> 103.56
+> 73.69 86.71 104.42
+> 58.30
+> 22.93 26.83 31.78 20.86 8.50 7.55
+> 51.47 7.99 0.00 0.84 0.89 0.92
+> 0.00
+> 0.88 0.83 0.85 0.08 42.20 3.14
+> 44.20
+> 0.16 81.80 57.78
+> 84.50
+> 0.46 0.46 0.46
+> 0.52
+> 0.46 0.47 0.42
+> 0.53
+> 81.80 81.30 39.00
+> 85.90
+> 98.90 99.00 98.57 98.90
+> −0.1 −10
+
+Figure 4. Synthesis beyond medical imaging. (a) Unconditional generation. (b) Completion with two missing modalities. FID measures distributional similarity to real data; MCoh and Coh as-sess cross-modal consistency for indoor scenes and digits, respec-tively. For indoor-scene completion, SSIM evaluates reconstructed RGB images. The remaining metrics and full results are reported in Suppl.Tab. S10. Best results are shown in bold red text. 
+
+Qualitative Evaluation. To assess generation quality from a clinical perspective, we conduct a user study with a radiologist and a neurologist. They evaluate AnySyn and MLD outputs alongside real data, with method identi-ties hidden. The study evaluates realism and cross-modal anatomical consistency of unconditional samples from cross-dataset models. We also assess lesion consistency and mask agreement using separate models trained jointly on four BraTS sequences and tumor masks. Each evaluates 100 cases, totaling 200. Details are in Suppl.Sec. D. Fig. 3 presents generated T1ce and SWI images along-side real references. AnySyn examples show realistic ap-pearance and plausible anatomy, whereas MLD examples show less distinct anatomical structures. The user study in Tab. 5 supports these observations. Users judge AnySyn outputs as real more often than MLD outputs for both T1ce and SWI, and the pooled difference is significant ( p =0.01 ). AnySyn also receives higher ratings than MLD in all four consistency columns, and this advantage also holds when the ratings are pooled ( p = 0 .01 ). In contrast, it does not differ significantly from real data in realism ( p = 0 .18 )or consistency ( p = 0 .35 ), so users can hardly tell its out-puts from real volumes. The p-values test whether a gap could arise by chance, using two-sided t-tests that account for user differences (Suppl.Sec. D). 
+
+4.4. Synthesis Beyond Medical Imaging 
+
+To explore the potential of AnySyn beyond medical imag-ing, we evaluate both synthesis tasks on indoor scenes and 
+
+Table 6. Downstream performance on real test data. Real only, Syn, and Real + Syn use real, synthetic, and combined training data, respectively. BraTS reports whole-tumor Dice; indoor scenes report depth accuracy δ1 and mean angular error (mAE, degrees) for surface normals. Best generator results, including ties, are 
+
+bold . Protocol settings are in Suppl.Sec. G.                                                                                   
+
+> BraTS Hypersim Taskonomy Syn Real + Syn Syn Real + Syn Syn Real + Syn Generator Dice ↑Dice ↑δ1↑mAE ◦↓δ1↑mAE ◦↓δ1↑mAE ◦↓δ1↑mAE ◦↓
+> Real only Dice: 0.87 δ1: 0.26 mAE: 45.57 δ1: 0.47 mAE: 25.86 Indep. [31, 43] 0.12 0.81 0.24 50.37 0.27 44.11 0.27 49.80 0.46 25.73 MoPoE [33] 0.00 0.82 0.22 52.39 0.27 44.11 0.27 47.15 0.47 25.45 MMVAE+ [28] 0.40 0.83 0.15 65.22 0.27 44.41 0.18 55.67 0.46 26.13 MLD [4] 0.73 0.83 0.28 41.24 0.29 41.16 0.45 27.26 0.50 23.22 DE [30] 0.75 0.84 0.25 47.45 0.26 42.68 0.40 30.69 0.49 23.39 AnySyn 0.82 0.85 0.33 37.53 0.32 37.90 0.45 26.40 0.50 22.81
+
+handwritten digits. Fig. 4 summarizes generation quality, cross-modal consistency, and completion performance. 
+
+Unconditional Generation. Across the four benchmarks, AnySyn achieves better or comparable performance relative to the baselines. In contrast, independent generators have near-zero coherence, which highlights the benefits of joint modeling. These results show that AnySyn maintains strong generation quality and consistency beyond medical data. 
+
+Completion. With two missing modalities, AnySyn achieves the highest RGB SSIM on indoor-scene bench-marks and better or comparable Coh on digit benchmarks. This shows its ability to complete missing modalities from partial observations beyond medical imaging. Full results beyond RGB completion are reported in Suppl.Tab. S10. Together, these results support the broader applicability of AnySyn, combining competitive synthesis performance with flexibility across tasks and modality configurations. 
+
+4.5. Downstream Tasks 
+
+To assess the practical utility of the generated data, we use them to train predictors for tumor segmentation and scene prediction. Tab. 6 compares real-only, synthetic-only, and combined training under matched predictor settings, with evaluation on real test data. For BraTS, AnySyn jointly generates four MRI se-quences and a whole-tumor mask. Synthetic-only training approaches the real-only reference, indicating that the gen-erated pairs provide useful supervision for tumor segmenta-tion. It also outperforms training on other generators’ out-puts. Combining data further narrows the gap to the real-only reference. The remaining gap may reflect distribu-tion differences between synthetic and real data. The higher lesion-consistency and mask-agreement ratings in the user study (Tab. 5) complement these segmentation results. For depth and surface-normal prediction on Hypersim and Taskonomy, AnySyn provides the best results among 7(a) MR-RATE: unconditional generation                               
+
+> T1w T2w FLAIR SWI T1w T2w FLAIR SWI Real MLD DE AnySyn
+> (b) BraTS: unconditional image-mask generation
+> T1w T1ce T2w FLAIR T1w T1ce T2w FLAIR Real MLD DE AnySyn
+> (c) MR-RATE: completion
+> Input Generated T1w T2w FLAIR SWI Input Generated T1w T2w FLAIR SWI GT MLD DE AnySyn
+> (d) BraTS: completion
+> Input Generated T1w T1ce T2w FLAIR Input Generated T1w T1ce T2w FLAIR GT MLD DE AnySyn
+> Indep.
+> Indep.*
+> Indep. M.
+> Indep. M.
+
+Figure 5. MRI generation and completion examples. (a) Unconditional MR-RATE generation. (b) Unconditional BraTS image-mask generation, with red boundaries showing the paired masks. (c) SWI completion from T1w, T2w, and FLAIR on MR-RATE. (d) FLAIR completion from T1w, T1ce, and T2w on BraTS. Real rows show real multimodal samples; GT denotes paired ground truth for completion. 
+
+generators under synthetic-only and combined training. In synthetic-only training, it even exceeds the real-only refer-ence on Hypersim. And adding AnySyn samples to real data improves performance on both tasks over training on real data alone. These results support the utility of AnySyn samples for downstream training and data augmentation. 
+
+4.6. Qualitative Analysis 
+
+Fig. 5 compares AnySyn with independent baselines, MLD, and DE on MRI generation and completion. In uncondi-tional generation (a, b), AnySyn produces clear anatomi-cal structures that correspond across sequences. Indepen-dent generation yields different anatomy across modalities, while MLD shows less distinct tissue detail and DE pro-duces blurred or noisy images. On BraTS, AnySyn also generates whole-tumor masks that align with the visible le-sion regions across sequences. For completion (c, d), each method receives the same three observed sequences. AnySyn reconstructs SWI on MR-RATE and FLAIR on BraTS with ventricular shapes and tissue boundaries that closely follow the paired ground truth. Indep. M. and MLD recover the main anatomy, but some local structures are less distinct. DE retains visi-ble noise in MR-RATE completion and produces smoother BraTS outputs. These examples illustrate the ability of AnySyn to preserve anatomical structure while generating the target sequence’s contrast. Additional MRI and 2D syn-thesis examples are provided in Suppl.Fig. S7. 
+
+## 5. Conclusion 
+
+We have proposed AnySyn, which makes a pretrained uni-modal generator an any-to-any multimodal one and trains it from partially observed samples. One model thereby serves both generation and completion. It learned five brain MRI sequences from two datasets that never observe them to-gether, and synthesized for each dataset the sequences it lacks. In generation, its samples are of higher quality than those of the baselines, clinicians rate them as more realistic, and they train tumor segmentation better. In completion, it is comparable to a model trained only for that task. Multi-modal generative models can thus learn from the union of what datasets observe rather than from their intersection. 8Limitations and Future Work. Our MRI experiments cover only five brain sequences, and all modalities must be images of the same size, since they pass through one back-bone. Future work will add more imaging modalities, such as further MRI sequences, CT, and PET, then move beyond images to the radiology report as a text modality, and finally extend to larger multimodal tasks beyond medical imaging. 
+
+Acknowledgments 
+
+This work was supported by the Research Council of Fin-land through Academy Project 376209, ELLIS Institute Finland, and the School of Electrical Engineering, Aalto University. It was supported in part by Business Finland through the Rise to Challenge programme (FINe-Health Foundry). We acknowledge CSC – IT Center for Science, Finland, for providing access to Roihu and LUMI, owned by the EuroHPC Joint Undertaking and hosted by CSC Fin-land in collaboration with the LUMI consortium. 
+
+## LLM Usage Statement 
+
+LLM-based assistants (ChatGPT and Codex, OpenAI; Claude Code, Anthropic) were used by the authors as tools, in an assisting role only. They were used to help edit the text of the paper and the supplementary material, to correct grammar and refine language, to edit figure layouts, and to write and check scripts for data processing and result ag-gregation. All text they edited was rewritten or revised by the authors, and no generated text was used without review. The authors directed each change, checked every number against the experiment outputs, and verified every reference against its source. The research questions, method, exper-iments, and conclusions are the authors’ own, and the pro-posed method and evaluation protocol do not involve LLMs. The authors take full responsibility for the content. 
+
+## References 
+
+[1] Ujjwal Baid, Satyam Ghodasara, Suyash Mohan, Michel Bilello, Evan Calabrese, Errol Colak, Keyvan Farahani, Jayashree Kalpathy-Cramer, Felipe C Kitamura, Sarthak Pati, et al. The RSNA-ASNR-MICCAI BraTS 2021 bench-mark on brain tumor segmentation and radiogenomic classi-fication. arXiv preprint arXiv:2107.02314 , 2021. 1, 4, S1 [2] Spyridon Bakas, Hamed Akbari, Aristeidis Sotiras, Michel Bilello, Martin Rozycki, Justin S Kirby, John B Freymann, Keyvan Farahani, and Christos Davatzikos. Advancing The Cancer Genome Atlas glioma MRI collections with expert segmentation labels and radiomic features. Scientific Data ,4(1):170117, 2017. 1, 4, S1 [3] Erin Beate Bjørkeli and Morteza Esmaeili. Multi-task glioma segmentation and idh mutation and 1p19q codeletion classi-fication via a deep learning model on multimodal mri. Meta-Radiology , 3(2):100152, 2025. 2 [4] Mustapha Bounoua, Giulio Franzese, and Pietro Michiardi. Multi-modal latent diffusion. Entropy , 26(4):320, 2024. 1, 3, 5, 6, 7, S6, S7, S9, S10, S11, S13, S15 [5] Salman UH Dar, Mahmut Yurt, Levent Karacan, Aykut Er-dem, Erkut Erdem, and Tolga Cukur. Image synthesis in multi-contrast mri with conditional generative adversarial networks. IEEE transactions on medical imaging , 38(10): 2375–2388, 2019. 2 [6] Lee R Dice. Measures of the amount of ecologic association between species. Ecology , 26(3):297–302, 1945. 5 [7] Zolnamar Dorjsembe, Hsing-Kuo Pao, Sodtavilan Odonchimed, and Furen Xiao. Conditional diffusion models for semantic 3d brain mri synthesis. IEEE Journal of Biomedical and Health Informatics , 28(7):4084–4093, 2024. 1, 2 [8] Tianming Du, Honggang Zhang, Yuemeng Li, Stephen Pickup, Mark Rosen, Rong Zhou, Hee Kwon Song, and Yong Fan. Adaptive convolutional neural networks for ac-celerating magnetic resonance imaging via k-space data in-terpolation. Medical Image Analysis , 72:102098, 2021. S2 [9] David Eigen and Rob Fergus. Predicting depth, surface nor-mals and semantic labels with a common multi-scale convo-lutional architecture. In International Conference on Com-puter Vision , 2015. 5 [10] Forithmus. MR-RATE: A vision-language foundation model and dataset for magnetic resonance imaging. https : //huggingface.co/datasets/Forithmus/MR-RATE , 2026. 1, 4, S1 [11] Weijie Gan, Xucheng Wang, Tongyao Wang, Wenshang Wang, Chunwei Ying, Yuyang Hu, Yasheng Chen, Hongyu An, and Ulugbek S Kamilov. A unified framework for mul-timodal image reconstruction and synthesis using denoising diffusion models. arXiv preprint arXiv:2602.08249 , 2026. 1, 2[12] Pengfei Guo, Can Zhao, Dong Yang, Ziyue Xu, Vish-wesh Nath, Yucheng Tang, Benjamin Simon, Mason Belue, Stephanie Harmon, Baris Turkbey, et al. Maisi: Medical ai for synthetic imaging. In WACV , 2025. 2 [13] Martin Heusel, Hubert Ramsauer, Thomas Unterthiner, Bernhard Nessler, and Sepp Hochreiter. Gans trained by a two time-scale update rule converge to a local nash equilib-rium. Advances in Neural Information Processing Systems ,30, 2017. 5 [14] Jonathan Ho, Ajay Jain, and Pieter Abbeel. Denoising dif-fusion probabilistic models. In Advances in Neural Informa-tion Processing Systems , 2020. 2 [15] Quan Huynh-Thu and Mohammed Ghanbari. Scope of va-lidity of psnr in image/video quality assessment. Electronics letters , 44(13):1, 2008. 5 [16] Alex Krizhevsky. Learning multiple layers of features from tiny images. Technical report, University of Toronto, 2009. 5[17] Tuomas Kynkäänniemi, Tero Karras, Samuli Laine, Jaakko Lehtinen, and Timo Aila. Improved precision and recall met-ric for assessing generative models. Advances in Neural In-formation Processing Systems , 32, 2019. 5 [18] Yann LeCun, Léon Bottou, Yoshua Bengio, and Patrick Haffner. Gradient-based learning applied to document recog-
+
+9nition. Proceedings of the IEEE , 86(11):2278–2324, 1998. 5[19] Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maxi-milian Nickel, and Matt Le. Flow matching for generative modeling. In International Conference on Learning Repre-sentations , 2023. 2 [20] Debao Liu, Xiaozhi Zhang, Hong Zhou, and Kok Lay Teo. Consistency-driven state-space model for incomplete multi-modal mri brain tumor segmentation. Meta-Radiology , page 100185, 2025. 2 [21] Jiang Liu, Srivathsa Pasumarthi, Ben Duffy, Enhao Gong, Keshav Datta, and Greg Zaharchuk. One model to synthesize them all: Multi-contrast multi-scale transformer for missing data imputation. IEEE transactions on medical imaging , 42 (9):2577–2591, 2023. 1, 2 [22] Junkai Liu, Nay Aung, Theodoros N Arvanitis, Joao AC Lima, Steffen E Petersen, and Le Zhang. Exploiting com-pleteness perception with diffusion transformer for unified 3d mri synthesis. arXiv preprint arXiv:2602.18400 , 2026. 1, 2, 5, 6, S9, S10, S11, S15 [23] Andreas Lugmayr, Martin Danelljan, Andres Romero, Fisher Yu, Radu Timofte, and Luc Van Gool. RePaint: Inpainting using denoising diffusion probabilistic models. In Confer-ence on Computer Vision and Pattern Recognition , 2022. 5, S3 [24] Tsiry Mayet, Simon Bernard, Romain Hérault, and Clé-ment Chatelain. Multiple noises in diffusion model for semi-supervised multi-domain translation. arXiv preprint arXiv:2309.14394 , 2023. 3 [25] Xiangxi Meng, Kaicong Sun, Jun Xu, Xuming He, and Ding-gang Shen. Multi-modal modality-masked diffusion net-work for brain MRI synthesis with random modality missing. 
+
+IEEE Transactions on Medical Imaging , 43(7):2587–2598, 2024. 2 [26] Bjoern H Menze, Andras Jakab, Stefan Bauer, Jayashree Kalpathy-Cramer, Keyvan Farahani, Justin Kirby, Yuliya Burren, Nicole Porz, Johannes Slotboom, Roland Wiest, et al. The multimodal brain tumor image segmentation benchmark (BRATS). IEEE Transactions on Medical Imag-ing , 34(10):1993–2024, 2015. 1, 2, 4, S1 [27] NVIDIA. NV-Generate-MR-Brain. https : / / huggingface . co / nvidia / NV - Generate - MR -Brain , 2026. 2, S3 [28] Emanuele Palumbo, Imant Daunhawer, and Julia E. Vogt. MMVAE+: Enhancing the generative quality of multimodal VAEs without compromises. In International Conference on Learning Representations , 2023. 1, 3, 5, 6, 7, S7, S9, S10, S11, S15 [29] Mike Roberts, Jason Ramapuram, Anurag Ranjan, Atulit Kumar, Miguel Angel Bautista, Nathan Paczan, Russ Webb, and Joshua M Susskind. Hypersim: A photorealistic syn-thetic dataset for holistic indoor scene understanding. In In-ternational Conference on Computer Vision , 2021. 5 [30] Kevin Rojas, Yuchen Zhu, Sichen Zhu, Felix X-F. Ye, and Molei Tao. Diffuse everything: Multimodal diffusion mod-els on arbitrary state spaces. In International Conference on Machine Learning , 2025. 1, 3, 5, 6, 7, S7, S9, S10, S11, S12, S13, S15 [31] Robin Rombach, Andreas Blattmann, Dominik Lorenz, Patrick Esser, and Björn Ommer. High-resolution image syn-thesis with latent diffusion models. In Conference on Com-puter Vision and Pattern Recognition , 2022. 1, 2, 5, 7, S13 [32] Anmol Sharma and Ghassan Hamarneh. Missing mri pulse sequence synthesis using multi-modal generative adversar-ial network. IEEE transactions on medical imaging , 39(4): 1170–1183, 2019. 1, 2 [33] Thomas M. Sutter, Imant Daunhawer, and Julia E. Vogt. Generalized multimodal ELBO. In International Conference on Learning Representations , 2021. 1, 2, 5, 6, 7, S7, S9, S10, S11, S15 [34] Muhammad Usman Akbar, Måns Larsson, Ida Blystad, and Anders Eklund. Brain tumor segmentation using synthetic mr images-a comparison of gans and diffusion models. Sci-entific Data , 11(1):259, 2024. 2 [35] Sheng Wang, Tianming Du, Katherine Fischer, Gregory E Tasian, Justin Ziemba, Joanie M Garratt, Hersh Sagreiya, and Yong Fan. Copilotcad: Empowering radiologists with re-port completion models and quantitative evidence from med-ical image foundation models. arXiv Preprint , 2024. S2 [36] Yulin Wang, Honglin Xiong, Kaicong Sun, Shuwei Bai, Ling Dai, Zhongxiang Ding, Jiameng Liu, Qian Wang, Qian Liu, and Dinggang Shen. Toward general text-guided multimodal brain mri synthesis for diagnosis and medical image analysis. 
+
+Cell Reports Medicine , 6(6), 2025. 2 [37] Zhou Wang, Alan C Bovik, Hamid R Sheikh, and Eero P Si-moncelli. Image quality assessment: from error visibility to structural similarity. IEEE Transactions on Image Process-ing , 13(4):600–612, 2004. 5 [38] Mike Wu and Noah Goodman. Multimodal generative mod-els for scalable weakly-supervised learning. In Advances in Neural Information Processing Systems , 2018. 2 [39] Kyeongmin Yeo and Minhyuk Sung. Munite: Unified mul-timodal latent inference for any-to-any multimodal genera-tion. arXiv preprint arXiv:2610.09866 , 2026. 3 [40] Kyeongmin Yeo, Yunhong Min, and Minhyuk Sung. Muni: Multimodal unified latent diffusion for coherent any-to-any generation. arXiv preprint arXiv:2606.16408 , 2026. 3 [41] Amir R Zamir, Alexander Sax, William Shen, Leonidas J Guibas, Jitendra Malik, and Silvio Savarese. Taskonomy: Disentangling task transfer learning. In Conference on Com-puter Vision and Pattern Recognition , 2018. 5 [42] Chongyue Zhao, Hongming Li, Zhicheng Jiao, Tianming Du, and Yong Fan. A 3d convolutional encapsulated long short-term memory (3dconv-lstm) model for denoising fmri data. In Conference on Medical Image Computing and Com-puter Assisted Intervention , pages 479–488. Springer, 2020. S2 [43] Can Zhao, Pengfei Guo, Dong Yang, Yufan He, Yucheng Tang, Benjamin Simon, Mason Belue, Stephanie Harmon, Baris Turkbey, and Daguang Xu. MAISI-v2: Accelerated 3D high-resolution medical image synthesis with rectified flow and region-specific contrastive loss. In AAAI Conference on Artificial Intelligence , 2026. 1, 2, 5, 6, 7, S7, S9, S10, S11, S15 
+
+10 AnySyn: Making Unimodal Generators Any-to-Any Multimodal from Partially Observed Modalities 
+
+# Supplementary Material 
+
+Contents Ethics Statement S1 A. Modality Attention and Training through Projec-tions S1 B. MRI Preprocessing S2 C. 2D Dataset Settings S3 D. Training and Inference Details S3 E. Evaluation Metrics and Aggregation S4 F. Unconditional Evaluation S4 G. Downstream Protocol S6 H. MRI Unconditional Generation S6 I. MRI Completion S6 J. Additional Comparisons S7 K. Computational Cost S8 
+
+## Ethics Statement 
+
+This work follows the CVPR ethics guidelines and involved no interaction with patients or intervention on them, and we collected no patient data. All MRI data used (MR-RATE [10] and BraTS [1, 2, 26]) come from public datasets released by other researchers. The two users of the user study in Sec. D are clinicians and co-authors of this paper. The study therefore involved no participants other than the authors, and no ethics review was carried out. They did not take part in developing the method or in generating the cases, and they first saw the cases in the study. 
+
+## A. Modality Attention and Training through Projections 
+
+Modality Attention Layer. Before attention, the local to-kens at each spatial position are layer-normalized and re-ceive modality embeddings. Each global token is the aver-age of one modality’s input tokens over all spatial positions, followed by layer normalization, a learned linear projection, and embeddings that identify its modality and mark it as a global token. The local tokens supply the queries, while the local and global tokens supply the keys and values. Each layer uses multi-head attention, and its output projection weights and bias are initialized to zero. In our U-Net im-plementations, the layers follow the downsampling blocks, middle block, and upsampling blocks. 
+
+Masked Attention. At a fixed spatial position, consider one attention head with projected queries Q, keys K, val-ues V, and head width dh. The subscripts obs and unobs 
+
+select tokens from M \ ¯M and ¯M, respectively. Key and value selections include both local and global tokens. The attention weights satisfy 
+
+A = softmax 
+
+ QK ⊤
+
+√dh
+
++ B
+
+
+
+,
+
+A:,unobs = 0 ,
+
+Aobs ,obs = softmax 
+
+ Qobs K⊤
+
+> obs
+
+√dh
+
+
+
+.
+
+(S1) Equation S1 follows because the logits of unobserved keys are −∞ , so their exponentials vanish from the softmax nu-merator and denominator. Each sample has at least one ob-served modality. The output for observed queries is there-fore Aobs ,obs Vobs , exactly the attention over observed to-kens alone. This equality holds for every head and is pre-served by their concatenation and output projection. 
+
+Invariance to Unobserved Inputs. Fix the observed modalities, time, model parameters, and any stochastic-layer draws. Assume that backbone operations, including normalization, act independently on each modality branch; that global tokens use only their own branch; and that each modality attention layer masks every unobserved local and global key. Under these conditions, changing the inputs of the unobserved modalities leaves the output velocities of the observed branches unchanged. Specifically, inputs zτ and 
+
+z′ 
+
+> τ
+
+that agree on the observed branches satisfy 
+
+vkθ,ϕ (zτ , τ ; B) = vkθ,ϕ (z′ 
+
+> τ
+
+, τ ; B) (S2) for every mk /∈ ¯M.The argument follows the layers. Equal observed inputs yield equal observed features under branchwise operations. At a modality attention layer, the observed queries, keys, values, and global tokens are equal. Unobserved keys re-ceive zero attention weight. The observed outputs are there-fore equal, and the argument continues to the final layer. An unobserved query may read observed features because S1 its outputs remain excluded as keys at later layers. The ob-served velocity targets also depend only on observed rep-resentations and their noise. Both predictions and targets therefore exclude unobserved data. 
+
+Loss and Gradients. For fixed noise, time, and stochastic-layer draws, ℓB is the single-sample L1 loss in Eq. (3). For every mk ∈ ¯M, it satisfies 
+
+∂ℓ B
+
+∂vkθ,ϕ 
+
+= 0 , ∂ℓ B
+
+∂zkτ
+
+= 0 . (S3) Its sum omits unobserved outputs, giving the first equality. The layerwise invariance above makes every observed out-put independent of unobserved inputs. Applying the chain rule gives the second equality. These statements concern the data-loss gradient through unobserved branches; shared backbone and modality attention parameters still receive gradients through observed branches. 
+
+Expected Training Loss. Fix a nonempty set of observed modalities and its mask B. Under the fixed training draws above, Eq. S2 makes ℓB(M\ ¯M) a function of the observed data alone. Integrating over a complete sample gives 
+
+Z
+
+p(M)ℓB(M \ ¯M) d M
+
+=
+
+Z Z 
+
+p(M) d ¯M
+
+
+
+ℓB(M \ ¯M) d( M \ ¯M)=
+
+Z
+
+p(M \ ¯M)ℓB(M \ ¯M) d( M \ ¯M).
+
+(S4) The last equality follows by marginalizing p(M) over ¯M.Equation S4 compares the same masked loss under com-plete and marginal data sampling. Its parameter gradients are also functions of observed data alone. When these gra-dients are integrable, the same marginalization gives 
+
+Ep(M)
+
+∇θ,ϕ ℓB(M \ ¯M)
+
+= Ep(M\ ¯M)
+
+∇θ,ϕ ℓB(M \ ¯M) . (S5) Averaging over noise, time, and stochastic-layer draws pre-serves Eqs. S4 and S5. For a minibatch indexed by b, the training objective is 
+
+L = E
+
+ P  
+
+> b
+
+db ℓBb
+
+P 
+
+> b
+
+db
+
+
+
+, (S6) where db and ℓBb are the observed-element count and the loss of sample b, and the expectation is over minibatches, noise, and times. For fixed observation patterns in a mini-batch, Eq. S6 weights each sample loss by its observed-element count. Applying these identities to each sample therefore preserves the implemented minibatch normaliza-tion. All observed modalities follow the noise-to-data path in Eq. (2), with no clean modality supplied as a condition. For complete samples, the masks disappear and the objec-tive reduces to joint training. 
+
+Assumptions and Scope. Interpreting actual partially ob-served data through Eq. S4 requires their distribution to match the corresponding marginal of p(M). This holds, for example, when the set of observed modalities is indepen-dent of sample values within a common population. If this set depends on sample values or source populations differ, training instead follows the observed distributions of those sources and observation patterns. Observed subsets constrain only the relationships they contain. For example, samples of (m1, m2) and (m1, m3)
+
+need not determine the conditional relationship between m2
+
+and m3. The cross-dataset experiment evaluates the learned transfer empirically on paired targets. The analysis also treats each modality as either observed or unobserved. Acquisitions that are degraded within one modality, such as undersampled k-space data in accelerated MRI [8] or noisy functional MRI volumes [42], are outside its scope. 
+
+## B. MRI Preprocessing 
+
+MR-RATE. We use the coregistered MR-RATE volumes and resample the observed modalities in each study onto a shared axial reference grid. We select the reference from available axial acquisitions in the order T2w, FLAIR, T1w, and SWI. Studies without an axial reference are excluded. We also exclude studies whose reference grid has voxel spacing above 2 mm along any axis; this filter is applied before resizing. We retain complete studies and partially observed studies with two or three observed modalities. To standardize the inputs, we reorient the volumes to right-anterior-superior (RAS) orientation and resize them to 
+
+128 ×192 ×192 voxels using trilinear interpolation. We nor-malize each modality independently by clipping intensities at the first and ninety-ninth percentiles and linearly scaling them to [−1, 1] . Complete and partially observed samples undergo the same preprocessing for their observed modali-ties. We preserve the official patient-level partition for all re-tained studies. After filtering, the complete-sample counts are 37 ,302 for training, 1,496 for validation, and 2,320 for testing. Training also uses 6,327 partially observed sam-ples. These counts refer to studies rather than unique pa-tients. MR-RATE also pairs each study with a radiology report. We use only the images. Reports are the input and output of assistive report-writing systems [35], and adding them as a text modality is left to future work. 
+
+BraTS. BraTS 2021 provides coregistered, skull-stripped volumes on a 240 × 240 × 155 grid with 1 mm isotropic voxel spacing. We retain all 1,251 annotated cases from the official training set and all four MRI modalities. We reorient the images and masks to RAS, clip negative im-S2 age intensities to zero, and resize the whole field of view to 
+
+128 × 192 × 192 voxels. Images use trilinear interpolation, whereas masks use nearest-neighbor interpolation. Image intensities follow the same per-modality normalization as MR-RATE. For joint image-mask generation and downstream seg-mentation, we combine the annotated tumor regions into a binary whole-tumor mask. We use a patient-level split of 951 training, 60 validation, and 240 test cases. The split groups cases from the same patient and is stratified by source collection. 
+
+## C. 2D Dataset Settings 
+
+Indoor Scenes. We retain Hypersim’s official scene-level split, selecting 120 , 8, and 20 scenes for training, valida-tion, and testing, respectively. Our Taskonomy subset fol-lows the building-level tiny split and contains 24 , 5, and 5
+
+buildings, respectively. We sample Taskonomy frames in proportion to each building’s size, using random seed 0 to match the Hypersim sample counts. Each dataset contains 
+
+19 ,165 training, 1,055 validation, and 3,029 test samples. Each sample groups four modalities from one frame, repre-sented at 192 × 256 pixels. 
+
+Handwritten Digits. PolyMNIST uses its provided train-ing and test splits, while AlignMNIST follows the original MNIST split. Each contains 60 ,000 training and 10 ,000 test samples. We zero-pad PolyMNIST images from 28 × 28 to 
+
+32 × 32 pixels. AlignMNIST renders each digit at 64 × 64 
+
+pixels in four fixed colors. Each view uses random crops from one fixed CIFAR-10 training image; the four back-ground images have indices 7, 1234 , 2500 , and 4096 .
+
+Partially Observed Training Samples. For the indoor datasets, frames from the second half of the sorted train-ing scenes or buildings are made partially observed. Each retains three modalities with probability 0.60 or two with probability 0.40 . For each digit dataset, the first 30 ,000 
+
+training samples remain complete and the remaining 30 ,000 
+
+are made partially observed. PolyMNIST retains four, three, or two modalities with probabilities 0.50 , 0.30 , and 
+
+0.20 ; AlignMNIST retains three or two with probabilities 
+
+0.60 and 0.40 . Given the number retained, the modality subset is sampled uniformly. The observed subsets are fixed using random seed 0, and unobserved modalities are ex-cluded from training. Validation and test samples remain complete. 
+
+## D. Training and Inference Details 
+
+Training follows the main paper. The implementation in-dexes time by 1 − τ , so it runs from data to noise. The rep-resentation zτ and the velocity target zk − ϵk are the same as in the main paper, so the L1 objective is unchanged. The MRI initialization is the released MAISI-v2 model for brain MRI [27]. Training from scratch keeps the frozen pretrained encoder for latent-space generation. For comple-tion, Indep. M. uses the same models as Indep. with masked conditional training. 
+
+Adaptations of Published Baselines. MLD keeps the mixture of joint and masked conditional training of the orig-inal method, with masked conditional training in 20 .00% 
+
+of batches. It replaces the modality-specific autoencoders and the residual multilayer perceptron with our benchmark representations and a channel-stacked U-Net, replaces dif-fusion with flow matching, and encodes observations using binary observation planes. We widen the U-Net to match the forward floating-point operations (FLOPs) of AnySyn. Within each benchmark, MLD trains on complete samples. For cross-dataset training, we fill unobserved inputs with noise, set their observation planes to zero, and compute losses only for observed targets. Diffuse Everything (DE) extends the continuous stream of its published image-text model to all benchmark modali-ties with image or volumetric patch embeddings. It keeps independent modality times, the multimodal Transformer blocks, and Heun sampling, with its width chosen to match our forward FLOPs. For partially observed samples, it re-ceives noise at the terminal time for unobserved modalities, omits their losses, and masks their attention keys. We also add warmup for the exponential moving average and scale the learning-rate warmup to the training budget. MoPoE and MMVAE+ use the objectives of the MLD repository, with convolutional encoders and decoders adapted to each benchmark. For partially observed sam-ples, both aggregate only the observed experts and recon-struct only observed targets. Tab. 1 describes the original methods. For DE, we compare the linear and ρ = 7 Heun grids and select one per benchmark by unconditional FID, which gives ρ = 7 for all 2D benchmarks and linear for MRI. The choice also applies to completion and downstream evalua-tion, and Tabs. S7 to S9 report both grids. We report the best of three DE training runs. Neither the warmup adjustments nor the choice of grid removed the poor generation perfor-mance and low cross-modal consistency on MR-RATE. 
+
+Sampling. AnySyn, Indep., and MLD integrate the veloc-ity field with 30 Euler steps. DE uses 50 Heun steps, which amount to 99 network evaluations, and CoPeDiT uses 200 
+
+DDIM steps. MoPoE and MMVAE+ decode their latent variables in one pass. In completion, AnySyn re-noises the observed represen-tations at every step with Eq. (2), using noise that is fixed across steps. Each step is evaluated twice. After the first evaluation, the unobserved representations are resampled at the same time τ , as in RePaint [23]. With the clean estimate S3 ˆzk = zkτ + (1 − τ )vkθ,ϕ , each unobserved zkτ is replaced by 
+
+(1 − τ )ϵk + τ ˆzk with newly drawn noise ϵk. The second evaluation takes the Euler step. Both evaluations use recon-struction guidance. It takes the gradient of the mean squared error between ˆzk and zk over the observed modalities with respect to the unobserved inputs, divides it by its root mean square, and subtracts it from the unobserved velocities with weight 0.20 . MLD uses the same resampling and guidance. The other baselines take the observed modalities as clean inputs, as in their papers. The evaluated MMVAE+ sampler selects one observed modality, which explains its similar MRI reconstruction scores across the numbers of missing modalities. 
+
+Cross-Dataset Evaluation. Training shares only T1w: MR-RATE supplies T1w/T2w/SWI and BraTS T1w/FLAIR/T1ce. The paired evaluation in Tab. 4 con-ditions on the three sequences that each source observes and uses 240 test samples per source. MCoh compares each generated target with the observed T1w, with source-specific real calibration. 
+
+User Study. The two users are clinical experts with many years of experience, a radiologist and a neurologist. The three task interfaces are shown in Figs. S1 to S3. Each provides three orthogonal views and per-image enlargement controls. Tabs. S1 and S2 report complete results for R01 (radiologist), R02 (neurologist), and both users pooled. Both users completed 100 cases each: 60 source judgments, 20 cross-modal anatomy ratings, and 20 image-mask rat-ings. Methods and source labels were hidden from users. The source-judgment task presents unconditional T1ce and SWI generations from the cross-dataset models along-side real volumes. Generated T1ce uses the MR-RATE acquisition-spacing configuration, with real T1ce references from BraTS; generated SWI uses the BraTS acquisition-spacing configuration, with real SWI references from MR-RATE. Users select real, synthetic, or uncertain, and the percentages use all judgments of a method and sequence as their denominator. The consistency tasks show the MRI sequences together in axial, coronal, and sagittal views. Users rate cross-modal anatomical consistency for the cross-dataset samples. For joint BraTS image-mask samples, they rate lesion consis-tency across sequences and agreement between the mask and the visible lesion. Ratings range from 1 to 4, and un-available ratings are excluded from each mean. 
+
+Statistical Analysis. The p-values in the main paper pool the responses into the two questions of the study. Realism pools the T1ce and SWI source judgments and counts a judgment as 1 if the user selects real and as 0 otherwise. Consistency pools the anatomy, lesion, and mask ratings with one score per case, where the lesion and mask ratings of a case are averaged. For each pair of methods, we fit a linear model with the method, the user, and the sequence or rating type as factors, and we report the two-sided t-test of the method effect. AnySyn is judged real in 57 .50% of its 40 source judg-ments, MLD in 32 .50% , and real data in 42 .50% . The mean consistency scores are 3.55 for AnySyn ( 32 cases), 3.16 for MLD ( 28 cases), and 3.69 for real data ( 16 cases). AnySyn differs from MLD in realism ( p = 0 .01 ) and in consistency (p = 0 .01 ). It does not differ significantly from real data in realism ( p = 0 .18 ) or in consistency ( p = 0 .35 ). 
+
+Selected Visualizations. Figs. S4 to S6 show additional user-study examples. GT denotes unpaired real references; modalities within each case remain paired. 
+
+## E. Evaluation Metrics and Aggregation 
+
+For r missing modalities, we evaluate all missing subsets ¯M
+
+with | ¯M| = r. Each target has  K−1
+
+> r−1
+
+ eligible missing sub-sets. MRI SSIM and PSNR average missing targets within a subset and then average subsets. Scene metrics average the eligible subsets for their own target. Albedo and reshading participate in the full subset enumeration. Depth accuracy δ1 is the fraction of valid pixels satisfy-ing max( ˆd/d, d/ ˆd) < 1.25 , without fitting scale or shift to the ground truth. Unconditional digit Coh is the percentage of samples on which all frozen modality classifiers agree. Completion Coh is the percentage of generated targets clas-sified as the true digit. 
+
+Matching Coherence (MCoh). Frozen pair-matching en-coders map modalities to corresponding embedding spaces. For a pair of modalities k and k′ with embeddings ek
+
+and ek′
+
+, we compute the centered correlation ρkk ′
+
+=tr Cov( ek, ek′
+
+)/ptr Cov( ek, ek) tr Cov( ek′ , ek′ ). We di-vide each pair’s value by its mean real-reference correlation and then average pairs, batches, and three matcher seeds. MCoh is a ratio, rather than a percentage, and can be nega-tive or greater than 1.00 .Main unconditional MCoh uses 512 generated samples, in batches of 128 except BraTS ( 64 ). Reference pools con-tain 1,280 samples per 2D benchmark, 1,024 complete MR-RATE test samples, and 192 BraTS cases. MRI DE MCoh uses 128 samples. Completion uses observed-generated pairs and averages subsets, with 512 cases per subset except BraTS ( 192 ). For cross-dataset completion, the FLAIR-T1w matcher is trained on BraTS and the T2w-T1w matcher on MR-RATE, and the withheld FLAIR and T2w use paired ground truth. 
+
+## F. Unconditional Evaluation 
+
+Evaluation Sets. Within each benchmark, all methods use the same test reference set, candidate count, feature ex-tractors, and preprocessing. MR-RATE uses 128 reference S4 Figure S1. User-study interface for source judgments, shown with an example SWI case. Users inspect axial, coronal, and sagittal views, enlarge individual images, and select real acquisition, synthetic, or cannot distinguish. 
+
+Figure S2. User-study interface for cross-modal anatomical consis-tency, shown with an example MRI case. Rows contain different sequences, and columns show axial, coronal, and sagittal views. Users assign a score from 1 to 4 or select cannot assess. 
+
+Figure S3. User-study interface for lesion consistency and mask agreement, shown with an example BraTS case. Users rate lesion consistency across sequences and agreement between the mask and the visible lesion on a scale from 1 to 4. 
+
+and 128 candidate volumes; BraTS uses 128 and 112 , re-spectively. Each reference and candidate set contains 1,500 
+
+samples for Hypersim, 1,496 for Taskonomy, and 5,000 for each digit benchmark. The real-data comparison uses dis-joint test patients for MRI, scenes or buildings for indoor scenes, and images for digits. Generated sample indices are fixed across methods and metrics. 
+
+Features and Preprocessing. FID uses frozen Inception-v3 features. Improved P/R use k = 3, with frozen Inception-v3 for 2D and RadImageNet ResNet-50 for MRI. S5 Table S1. Source judgments of the MRI user study by user and pooled. N is the number of judgments per method and sequence.                                                                        
+
+> T1ce (%) SWI (%) Method NJudged real Synthetic Uncertain Judged real Synthetic Uncertain
+> R01 (radiologist)
+> Real data 10 50.00 20.00 30.00 40.00 30.00 30.00 MLD [4] 10 0.00 100.00 0.00 0.00 100.00 0.00 AnySyn 10 60.00 30.00 10.00 10.00 60.00 30.00
+> R02 (neurologist)
+> Real data 10 30.00 70.00 0.00 50.00 50.00 0.00 MLD [4] 10 70.00 30.00 0.00 60.00 40.00 0.00 AnySyn 10 90.00 10.00 0.00 70.00 30.00 0.00
+> Pooled users
+> Real data 20 40.00 45.00 15.00 45.00 40.00 15.00 MLD [4] 20 35.00 65.00 0.00 30.00 70.00 0.00 AnySyn 20 75.00 20.00 5.00 40.00 45.00 15.00
+
+Table S2. Consistency ratings of the MRI user study by user and pooled. The scores range from 1 to 4. Counts give valid / total ratings.                                                                                        
+
+> MR-RATE anatomy BraTS anatomy BraTS lesion consistency BraTS mask agreement Method Mean ↑Count Mean ↑Count Mean ↑Count Mean ↑Count
+> R01 (radiologist)
+> Real data 4.00 2 / 2 3.00 2 / 2 3.75 4 / 4 3.50 4 / 4 MLD [4] 2.00 3 / 4 2.00 2 / 4 3.25 8 / 8 3.25 8 / 8 AnySyn 3.50 4 / 4 2.75 4 / 4 3.88 8 / 8 3.50 8 / 8
+> R02 (neurologist)
+> Real data 4.00 2 / 2 3.50 2 / 2 3.75 4 / 4 4.00 4 / 4 MLD [4] 3.25 4 / 4 3.50 4 / 4 3.71 7 / 8 3.57 7 / 8 AnySyn 3.75 4 / 4 3.50 4 / 4 3.75 8 / 8 3.75 8 / 8
+> Pooled users
+> Real data 4.00 4 / 4 3.25 4 / 4 3.75 8 / 8 3.75 8 / 8 MLD [4] 2.71 7 / 8 3.00 6 / 8 3.47 15 / 16 3.40 15 / 16 AnySyn 3.63 8 / 8 3.13 8 / 8 3.81 16 / 16 3.63 16 / 16
+
+P/R are reported as percentages averaged over modalities. MRI intensities are clipped to [−1, 1] , mapped to unsigned 8-bit values, and repeated across three channels. Inception uses antialiased resizing; 2D images use bilinear resizing to 
+
+299 × 299 . RadImageNet uses BGR channels, resizing to 
+
+224 × 224 , and normalization to [−1, 1] .
+
+## G. Downstream Protocol 
+
+Scene predictors use 15 ,000 updates and 3,000 samples per matched-count training source. Real + Syn adds 3,000 gen-erated samples to the fixed benchmark pool. The same held-out scene splits are used within each task. Checkpoint and foreground threshold are selected on validation data in every run. Synthetic training selects the first nonempty generated masks in a fixed sequence. 
+
+## H. MRI Unconditional Generation 
+
+Tab. S3 shows that the FID advantage of AnySyn extends across MRI sequences. Pretrained adaptation lowers FID on every MR-RATE sequence and most BraTS sequences relative to training from scratch, while precision and recall show sequence-dependent tradeoffs. 
+
+## I. MRI Completion 
+
+Tab. S4 reports completion with one, two, and three miss-ing modalities. The per-sequence results in Tabs. S5 and S6 show that Indep. M. generally achieves higher reconstruc-tion accuracy. Scores usually decline as more modalities are missing, indicating the value of additional observed se-quences. These results distinguish unconditional generation performance from conditional reconstruction accuracy. S6 Table S3. Unconditional joint generation on MR-RATE and BraTS per sequence. AnySyn ‡ is trained from scratch; AnySyn § restricts adaptation to complete samples. 
+
+(a) MR-RATE 
+
+Method T1w T2w FLAIR SWI FID ↓ P(%) ↑ R(%) ↑ FID ↓ P(%) ↑ R(%) ↑ FID ↓ P(%) ↑ R(%) ↑ FID ↓ P(%) ↑ R(%) ↑
+
+Real data 9.52 76.61 75.26 5.24 74.91 79.92 8.02 70.31 78.55 6.98 80.33 78.78 Indep. [43] 81.48 39.56 18.33 159.04 0.09 0.31 106.06 19.70 31.37 110.00 2.14 12.76 MLD [4] 113.99 60.33 13.98 63.56 78.35 34.24 142.37 58.54 26.86 113.41 81.04 28.19 MoPoE [33] 282.42 12.60 0.00 185.85 0.00 0.00 253.76 0.00 0.00 271.11 0.00 0.00 MMVAE+ [28] 256.19 14.31 0.00 172.20 0.00 0.00 231.50 0.00 0.00 241.99 0.00 0.00 DE [30] 261.12 53.95 0.60 264.00 1.13 0.40 284.14 0.10 0.00 314.05 0.00 0.16 AnySyn 43.74 64.66 42.37 46.72 72.88 48.37 65.21 62.01 53.58 55.16 81.02 53.06 AnySyn ‡ 64.12 68.79 28.52 47.43 76.68 44.39 86.85 64.28 43.09 57.51 82.11 50.22 AnySyn § 44.58 60.38 40.33 44.65 72.99 48.05 66.55 60.27 51.00 55.84 79.52 55.76 
+
+(b) BraTS 
+
+Method T1w T1ce T2w FLAIR FID ↓ P(%) ↑ R(%) ↑ FID ↓ P(%) ↑ R(%) ↑ FID ↓ P(%) ↑ R(%) ↑ FID ↓ P(%) ↑ R(%) ↑
+
+Real data 6.64 80.89 79.58 9.01 79.43 80.53 5.74 82.63 81.29 9.67 83.76 77.90 Indep. [43] 74.08 41.28 41.43 195.55 9.81 26.91 103.22 43.90 0.34 86.59 68.90 16.85 MLD [4] 84.25 87.78 21.86 91.06 88.93 17.37 51.29 77.44 14.91 86.54 83.38 19.87 MoPoE [33] 284.79 0.10 0.00 280.17 0.07 0.00 258.04 3.45 0.00 284.60 1.37 0.00 MMVAE+ [28] 246.04 0.00 0.00 239.62 0.00 0.01 211.67 0.22 0.00 244.42 0.00 0.00 DE [30] 198.68 20.09 1.67 155.99 33.69 2.29 83.68 50.39 7.16 128.40 47.74 5.78 AnySyn 46.55 92.50 30.48 55.73 90.06 31.24 37.64 86.93 32.23 53.91 84.85 33.79 AnySyn ‡ 59.26 90.68 27.59 66.08 89.27 32.93 36.78 85.95 31.69 64.46 85.68 38.66 AnySyn § 46.55 92.50 30.48 55.73 90.06 31.24 37.64 86.93 32.23 53.91 84.85 33.79 GT MLD AnySyn  
+
+> T1ce SWI
+
+Figure S4. Additional T1ce and SWI examples judged real in the user study. These images come from jointly generating all five MRI sequences after cross-dataset training. Real T1ce and SWI references come from BraTS and MR-RATE, respectively. 
+
+## J. Additional Comparisons 
+
+CoPeDiT. CoPeDiT MR-RATE uses 20 ,000 updates per stage and bfloat16 in stage II. On BraTS, the stage-I tok-enizer collapsed in two training runs. In the second run, val-idation reconstruction PSNR fell from 25 .79 at step 2,000 
+
+to 11 .13 at step 4,000 , alongside lower discriminator loss and higher codebook loss. A possible explanation for this instability is an imbalance in adversarial tokenizer training, as discriminator loss falls while reconstruction and code-book loss deteriorate. The resulting degradation in repre-sentations may limit the second-stage generator on BraTS. For one or two missing modalities, the stage-II models com-plete 20 ,000 updates with gradient scaling disabled, retain-ing the same tokenizer. Training uses FP32 throughout for one missing modality. For two missing modalities, it uses bfloat16 for 11 ,000 updates followed by FP32 for 9,000 up-dates. Reconstruction and cross-modal consistency remain weak. MCoh uses 192 completed samples per observed subset in batches of 64 , averaged over frozen matcher seeds 0-2. 
+
+DE Sampling Grids. Tabs. S7 to S9 compare linear and 
+
+ρ = 7 time grids for the same checkpoints. Training adjust-S7 GT MLD AnySyn       
+
+> MR-RATE
+> T1w T2w FLAIR T1ce
+> BraTS
+> T1w T2w FLAIR SWI
+
+Figure S5. Cross-modal anatomy examples receiving the highest consistency score. Each group shows four sequences from one case per row. MR-RATE and BraTS denote the generation configurations, and their real references come from BraTS and MR-RATE, respectively. GT MLD AnySyn         
+
+> Axial
+> T1w T1ce T2w FLAIR Mask overlay
+> Coronal
+> T1w T1ce T2w FLAIR Mask overlay
+
+Figure S6. BraTS image-mask examples receiving the highest scores for both lesion consistency and mask agreement. Axial and coronal views show the same case within each row. Masks are overlaid on the corresponding FLAIR images. 
+
+ments and grid selection are described in Sec. D. 
+
+2D Benchmarks. Tab. S10 provides the full results cor-responding to Fig. 4. Panel (a) of the figure plots FID and scene MCoh or digit Coh from the unconditional results. Panel (b) plots RGB SSIM and digit Coh from the comple-tion rows with two missing modalities. Dataset and evalua-tion settings are given in Secs. C, E and F. 
+
+Additional Examples. Fig. S7 shows additional MRI and 2D synthesis examples in the format of Fig. 5. 
+
+## K. Computational Cost 
+
+Tab. S11 reports model size, training cost, and inference cost on BraTS, measured on AMD Instinct MI250X GPUs. AnySyn reuses the pretrained backbone and trains only the modality attention layers, which hold 5.79 M of its 186 .29 Mgenerator parameters. Its training therefore takes about half the GPU hours of AnySyn ‡, which trains the same architec-ture from scratch. MLD and DE match the forward FLOPs of AnySyn, but they train much larger generators and take more GPU hours. At inference, the modality attention lay-ers add little computation to the backbone, so generation with AnySyn costs about as much as Indep. Completion S8 Table S4. MRI completion with one, two, or three missing modal-ities, averaged over all missing subsets. AnySyn ‡ is trained from scratch; AnySyn § restricts adaptation to complete samples. Within each group and column, best results are bold with red shading, and second-best results are bold only. Evaluation and CoPeDiT settings are in Secs. E and J. 
+
+Method MR-RATE BraTS SSIM ↑ PSNR ↑ MCoh ↑ SSIM ↑ PSNR ↑ MCoh ↑
+
+1 missing modality 
+
+Indep. M. [43] 0.78 20.84 1.01 0.88 23.97 1.01 
+
+MoPoE [33] 0.70 19.37 0.97 0.79 19.97 0.86 MMVAE+ [28] 0.67 18.69 0.95 0.79 19.85 0.80 MLD [4] 0.74 19.45 1.01 0.84 21.41 0.98 DE [30] 0.22 11.00 0.22 0.88 23.79 1.00 
+
+CoPeDiT [22] 0.52 14.37 0.76 0.65 11.09 0.02 AnySyn 0.77 20.11 0.99 0.86 22.25 0.99 AnySyn ‡ 0.76 19.49 1.00 0.88 23.28 1.00 
+
+AnySyn § 0.76 19.90 0.98 0.86 22.25 0.99 
+
+2 missing modalities 
+
+Indep. M. [43] 0.77 20.36 1.01 0.87 23.44 1.00 
+
+MoPoE [33] 0.69 19.23 0.97 0.79 19.90 0.85 MMVAE+ [28] 0.67 18.69 0.95 0.79 19.84 0.80 MLD [4] 0.73 19.26 1.01 0.84 21.37 0.98 DE [30] 0.22 10.94 0.20 0.87 23.38 1.00 
+
+CoPeDiT [22] 0.55 14.87 0.72 0.62 11.16 0.01 AnySyn 0.75 19.62 0.99 0.86 21.92 0.99 
+
+AnySyn ‡ 0.75 19.13 1.00 0.87 22.74 1.00 
+
+AnySyn § 0.75 19.36 0.99 0.86 21.92 0.99 3 missing modalities 
+
+Indep. M. [43] 0.74 19.47 1.02 0.86 22.46 1.00 
+
+MoPoE [33] 0.69 18.96 0.97 0.78 19.70 0.81 MMVAE+ [28] 0.67 18.69 0.96 0.79 19.85 0.81 MLD [4] 0.72 18.87 1.01 0.83 21.18 0.98 DE [30] 0.22 10.92 0.16 0.85 22.56 1.00 
+
+CoPeDiT [22] 0.52 15.13 0.64 0.64 11.11 0.00 AnySyn 0.72 18.64 0.97 0.84 21.23 0.99 
+
+AnySyn ‡ 0.72 18.15 1.00 0.85 21.59 1.00 
+
+AnySyn § 0.71 18.41 0.97 0.84 21.23 0.99 
+
+costs more, since each sampling step is evaluated twice and guidance adds a backward pass. S9 Table S5. MR-RATE completion results per sequence. SSIM and PSNR (dB) are averaged over all subsets in which the target sequence is missing. 
+
+Method T1w T2w FLAIR SWI SSIM ↑ PSNR ↑ SSIM ↑ PSNR ↑ SSIM ↑ PSNR ↑ SSIM ↑ PSNR ↑
+
+1 missing modality 
+
+Indep. M. [43] 0.73 19.21 0.77 20.66 0.80 21.08 0.82 22.42 MoPoE [33] 0.66 18.33 0.69 18.99 0.69 19.21 0.77 20.93 MMVAE+ [28] 0.62 17.40 0.67 18.45 0.66 18.75 0.74 20.16 MLD [4] 0.69 17.80 0.71 18.99 0.75 19.66 0.80 21.36 DE [30] 0.27 11.15 0.22 12.23 0.22 11.55 0.16 9.08 CoPeDiT [22] 0.48 14.04 0.52 15.08 0.52 14.39 0.57 13.96 AnySyn 0.71 18.36 0.76 20.26 0.79 20.51 0.80 21.29 AnySyn ‡ 0.72 18.49 0.76 20.08 0.77 19.50 0.78 19.90 AnySyn § 0.72 18.40 0.75 20.03 0.78 20.23 0.80 20.94 
+
+2 missing modalities 
+
+Indep. M. [43] 0.72 18.65 0.75 20.12 0.78 20.57 0.81 22.08 MoPoE [33] 0.65 18.12 0.68 18.85 0.68 19.11 0.76 20.84 MMVAE+ [28] 0.62 17.39 0.67 18.44 0.66 18.76 0.74 20.15 MLD [4] 0.68 17.52 0.71 18.81 0.74 19.48 0.79 21.24 DE [30] 0.26 11.11 0.23 12.16 0.21 11.41 0.16 9.09 CoPeDiT [22] 0.51 14.60 0.54 15.50 0.56 14.96 0.58 14.41 AnySyn 0.70 17.76 0.75 19.85 0.76 19.73 0.80 21.14 AnySyn ‡ 0.69 17.37 0.75 19.53 0.75 18.57 0.80 21.03 AnySyn § 0.70 17.89 0.74 19.59 0.76 19.47 0.78 20.50 
+
+3 missing modalities 
+
+Indep. M. [43] 0.68 17.63 0.72 19.17 0.75 19.68 0.79 21.41 MoPoE [33] 0.64 17.73 0.67 18.57 0.67 18.91 0.76 20.63 MMVAE+ [28] 0.62 17.40 0.67 18.44 0.66 18.76 0.74 20.16 MLD [4] 0.66 17.01 0.70 18.48 0.73 19.09 0.78 20.90 DE [30] 0.25 11.01 0.27 12.10 0.20 11.42 0.16 9.13 CoPeDiT [22] 0.46 14.69 0.51 15.79 0.53 15.43 0.56 14.61 AnySyn 0.65 16.62 0.71 18.86 0.72 18.64 0.78 20.43 AnySyn ‡ 0.65 15.97 0.71 18.43 0.71 17.52 0.79 20.66 AnySyn § 0.65 16.73 0.71 18.64 0.72 18.44 0.76 19.81 
+
+S10 Table S6. BraTS completion results per sequence. SSIM and PSNR (dB) are averaged over all subsets in which the target sequence is missing. CoPeDiT settings are in Sec. J. 
+
+Method T1w T1ce T2w FLAIR SSIM ↑ PSNR ↑ SSIM ↑ PSNR ↑ SSIM ↑ PSNR ↑ SSIM ↑ PSNR ↑
+
+1 missing modality 
+
+Indep. M. [43] 0.92 25.40 0.89 24.05 0.85 23.23 0.86 23.19 MoPoE [33] 0.82 20.61 0.80 20.25 0.76 19.46 0.78 19.54 MMVAE+ [28] 0.81 20.10 0.79 19.69 0.77 19.92 0.78 19.67 MLD [4] 0.86 22.13 0.84 21.53 0.81 20.98 0.83 20.99 DE [30] 0.90 24.45 0.89 24.11 0.85 23.40 0.86 23.20 CoPeDiT [22] 0.64 10.13 0.64 10.33 0.66 12.71 0.65 11.18 AnySyn 0.90 23.59 0.86 22.03 0.83 21.39 0.85 22.00 AnySyn ‡ 0.92 24.92 0.89 23.53 0.84 22.45 0.86 22.23 AnySyn § 0.90 23.59 0.86 22.03 0.83 21.39 0.85 22.00 
+
+2 missing modalities 
+
+Indep. M. [43] 0.91 24.70 0.88 23.59 0.85 22.76 0.85 22.70 MoPoE [33] 0.81 20.50 0.80 20.16 0.76 19.42 0.77 19.50 MMVAE+ [28] 0.81 20.10 0.79 19.69 0.77 19.92 0.78 19.66 MLD [4] 0.86 22.08 0.84 21.45 0.82 20.95 0.82 20.99 DE [30] 0.89 23.93 0.88 23.68 0.85 23.11 0.85 22.78 CoPeDiT [22] 0.61 10.20 0.61 10.40 0.62 12.79 0.62 11.26 AnySyn 0.89 23.07 0.86 21.95 0.82 20.98 0.85 21.68 AnySyn ‡ 0.90 23.88 0.88 22.98 0.84 22.14 0.85 21.94 AnySyn § 0.89 23.07 0.86 21.95 0.82 20.98 0.85 21.68 
+
+3 missing modalities 
+
+Indep. M. [43] 0.89 23.51 0.86 22.67 0.83 21.83 0.84 21.82 MoPoE [33] 0.81 20.20 0.79 19.92 0.76 19.32 0.77 19.35 MMVAE+ [28] 0.81 20.10 0.79 19.68 0.77 19.93 0.78 19.67 MLD [4] 0.86 21.88 0.84 21.24 0.81 20.84 0.82 20.74 DE [30] 0.87 22.86 0.87 22.82 0.83 22.53 0.84 22.04 CoPeDiT [22] 0.63 10.15 0.63 10.35 0.65 12.73 0.64 11.20 AnySyn 0.87 22.26 0.85 21.37 0.81 20.51 0.83 20.77 AnySyn ‡ 0.88 22.62 0.86 21.82 0.82 21.17 0.83 20.74 AnySyn § 0.87 22.26 0.85 21.37 0.81 20.51 0.83 20.77 
+
+S11 Table S7. DE [30] completion under the linear and ρ = 7 time grids, shown as linear / ρ = 7 . Reconstruction and Coh use 2,320 MR-RATE, 240 BraTS, 1,000 scene, or 2,000 digit samples per subset. 
+
+Benchmark Missing SSIM ↑ PSNR ↑ δ1 ↑ mAE ↓ Coh(%) ↑ MCoh ↑
+
+MR-RATE 1 0.22 / 0.22 11.00 / 11.07 — — — 0.22 / 0.22 2 0.22 / 0.21 10.94 / 11.00 — — — 0.20 / 0.20 3 0.22 / 0.22 10.92 / 10.97 — — — 0.16 / 0.16 BraTS 1 0.88 / 0.87 23.79 / 23.51 — — — 1.00 / 1.00 2 0.87 / 0.86 23.38 / 23.07 — — — 1.00 / 1.00 3 0.85 / 0.85 22.56 / 22.22 — — — 1.00 / 1.00 Hypersim 1 0.48 / 0.48 13.50 / 13.44 0.11 / 0.32 57.07 / 31.32 — 0.75 / 1.07 2 0.45 / 0.46 13.01 / 12.96 0.11 / 0.29 57.81 / 34.34 — 0.76 / 1.06 3 0.41 / 0.41 12.29 / 11.25 0.11 / 0.26 59.77 / 41.59 — 0.76 / 1.04 Taskonomy 1 0.43 / 0.42 11.50 / 11.44 0.10 / 0.86 39.06 / 12.09 — 0.60 / 0.96 2 0.43 / 0.42 11.43 / 11.38 0.10 / 0.72 38.91 / 14.03 — 0.61 / 0.96 3 0.41 / 0.40 11.19 / 11.13 0.10 / 0.56 41.93 / 22.40 — 0.62 / 0.93 PolyMNIST 1 — — — — 14.33 / 40.67 0.04 / 0.38 2 — — — — 14.28 / 39.00 0.04 / 0.38 3 — — — — 13.77 / 34.90 0.04 / 0.34 AlignMNIST 1 — — — — 9.60 / 98.49 0.22 / 0.99 2 — — — — 9.61 / 98.57 0.21 / 0.99 3 — — — — 9.62 / 98.56 0.21 / 0.99 
+
+Table S8. DE [30] unconditional generation of the same checkpoints under the linear and ρ = 7 time grids. Coh applies to digits only. 
+
+Benchmark Grid FID ↓ P(%) ↑ R(%) ↑ Coh(%) ↑ MCoh ↑
+
+MR-RATE Linear 280.83 13.80 0.29 — 0.07 MR-RATE ρ = 7 282.32 12.62 0.23 — 0.07 BraTS Linear 141.69 37.98 4.23 — 0.97 BraTS ρ = 7 150.24 36.00 2.90 — 0.97 Hypersim Linear 259.54 5.58 4.35 — 0.60 Hypersim ρ = 7 192.03 1.58 14.38 — 0.89 Taskonomy Linear 237.01 0.45 3.29 — 0.50 Taskonomy ρ = 7 104.42 7.54 21.64 — 0.83 PolyMNIST Linear 351.44 0.00 0.00 0.04 0.01 PolyMNIST ρ = 7 31.78 62.06 51.16 3.14 0.22 AlignMNIST Linear 420.13 0.00 0.00 99.90 0.03 AlignMNIST ρ = 7 51.47 13.36 48.65 57.78 0.97 
+
+Table S9. DE [30] downstream and cross-dataset results under both time grids. Predictor settings are in Sec. G. 
+
+Syn Real + Syn Benchmark Grid δ1 ↑ mAE ↓ δ1 ↑ mAE ↓
+
+Hypersim Linear 0.15 54.71 0.25 44.46 Hypersim ρ = 7 0.25 47.45 0.26 42.68 Taskonomy Linear 0.10 40.84 0.48 23.68 Taskonomy ρ = 7 0.40 30.69 0.49 23.39 Source and withheld target Grid SSIM ↑ PSNR ↑ MCoh ↑
+
+MR-RATE (FLAIR) Linear 0.48 14.24 0.18 MR-RATE (FLAIR) ρ = 7 0.53 14.71 0.19 BraTS (T2w) Linear 0.13 7.99 0.20 BraTS (T2w) ρ = 7 0.13 8.08 0.21 
+
+S12 Table S10. Full results on the four 2D benchmarks. (a) Unconditional generation. FID, precision (P), and recall (R) are averaged over modalities. (b) Completion, grouped by the number of missing modalities. SSIM and PSNR evaluate RGB, δ1 evaluates depth, and mAE (degrees) evaluates surface normals. P, R, and Coh are percentages. Best generator results, including ties, are bold .
+
+(a) Unconditional generation 
+
+Method Hypersim Taskonomy PolyMNIST AlignMNIST FID ↓ P↑ R↑ MCoh ↑ FID ↓ P↑ R↑ MCoh ↑ FID ↓ P↑ R↑ Coh ↑ FID ↓ P↑ R↑ Coh ↑
+
+Real data 101.87 8.05 14.45 1.00 41.01 40.79 37.53 1.00 3.38 78.00 77.31 85.04 2.79 82.92 82.52 99.18 Indep. [31] 124.70 3.85 16.43 0.00 73.69 26.64 25.45 0.00 22.93 72.74 57.72 0.08 8.50 75.66 68.45 0.16 MLD [4] 146.11 1.83 7.08 0.84 86.71 19.55 14.71 0.88 26.83 65.88 42.58 42.20 7.55 76.50 68.22 81.80 DE [30] 192.03 1.58 14.38 0.89 104.42 7.54 21.64 0.83 31.78 62.06 51.16 3.14 51.47 13.36 48.65 57.78 AnySyn 103.56 5.08 10.62 0.92 58.30 27.18 19.78 0.85 20.86 72.86 56.06 44.20 7.99 75.90 67.82 84.50 (b) Completion 
+
+Method Hypersim Taskonomy PolyMNIST AlignMNIST SSIM ↑ PSNR ↑ δ1 ↑ mAE ↓ MCoh ↑ SSIM ↑ PSNR ↑ δ1 ↑ mAE ↓ MCoh ↑ Coh ↑ Coh ↑
+
+1 missing modality 
+
+Indep. M. [31] 0.47 12.54 0.29 33.31 1.05 0.46 11.73 0.86 15.40 0.96 76.40 99.00 
+
+MLD [4] 0.49 13.57 0.27 32.92 1.05 0.47 11.96 0.93 11.64 0.99 83.50 99.00 
+
+DE [30] 0.48 13.44 0.32 31.32 1.07 0.42 11.44 0.86 12.09 0.96 40.67 98.49 AnySyn 0.55 13.72 0.22 38.35 1.06 0.53 12.47 0.95 14.25 0.99 87.50 98.90 
+
+2 missing modalities 
+
+Indep. M. [31] 0.46 12.27 0.27 37.01 1.04 0.46 11.63 0.72 17.43 0.95 81.80 98.90 MLD [4] 0.46 12.74 0.23 37.71 1.00 0.47 11.82 0.77 14.58 0.99 81.30 99.00 
+
+DE [30] 0.46 12.96 0.29 34.34 1.06 0.42 11.38 0.72 14.03 0.96 39.00 98.57 AnySyn 0.52 12.87 0.24 41.68 0.99 0.53 12.54 0.80 19.58 0.97 85.90 98.90 
+
+3 missing modalities 
+
+Indep. M. [31] 0.44 11.98 0.25 42.16 1.01 0.46 11.52 0.57 23.37 0.93 81.40 98.90 
+
+MLD [4] 0.42 11.99 0.23 45.84 0.86 0.46 11.65 0.55 26.43 0.91 83.60 98.90 
+
+DE [30] 0.41 11.25 0.26 41.59 1.04 0.40 11.13 0.56 22.40 0.93 34.90 98.56 AnySyn 0.49 12.11 0.23 46.54 0.87 0.53 12.50 0.58 30.56 0.86 82.30 98.90 
+
+S13 (a) MR-RATE: unconditional generation 
+
+T1w  T2w  FLAIR  SWI  T1w  T2w  FLAIR  SWI 
+
+> MoPoE MMVAE+ MLD DE AnySyn
+
+(b) BraTS: unconditional generation 
+
+T1w  T1ce  T2w  FLAIR  T1w  T1ce  T2w  FLAIR 
+
+> MoPoE MMVAE+ MLD DE AnySyn
+
+(c) MR-RATE: SWI completion 
+
+T1w  T2w  FLAIR  SWI (GT) 
+
+MoPoE  MMVAE+  MLD 
+
+DE  AnySyn 
+
+T1w  T2w  FLAIR  SWI (GT) 
+
+MoPoE  MMVAE+  MLD 
+
+DE  AnySyn 
+
+(d) BraTS: FLAIR completion 
+
+T1w  T1ce  T2w  FLAIR (GT) 
+
+MoPoE  MMVAE+  MLD 
+
+DE  AnySyn 
+
+T1w  T1ce  T2w  FLAIR (GT) 
+
+MoPoE  MMVAE+  MLD 
+
+DE  AnySyn 
+
+(e) 2D unconditional generation 
+
+Hypersim 
+
+RGB  Depth  Normals  Albedo 
+
+> Indep.
+> MLD
+> DE
+> AnySyn
+
+Taskonomy 
+
+RGB  Depth  Normals  Reshading 
+
+PolyMNIST 
+
+View 1  View 2  View 3  View 4  View 5 
+
+AlignMNIST 
+
+View 1  View 2  View 3  View 4 
+
+(f) 2D completion 
+
+Hypersim 
+
+RGB  Depth  Normals  Albedo 
+
+> Input / GT
+> Indep. M.
+> MLD
+> DE
+> AnySyn
+
+Taskonomy 
+
+RGB  Depth  Normals  Reshading 
+
+PolyMNIST 
+
+View 1  View 2  View 3  View 4  View 5 
+
+AlignMNIST 
+
+View 1  View 2  View 3  View 4 Figure S7. Additional MRI and 2D synthesis examples. (a, b) Unconditional MR-RATE and BraTS generation. (c, d) SWI and FLAIR completion on MR-RATE and BraTS. (e, f) 2D generation and completion. Blue outlines mark observed inputs, and GT denotes paired ground truth for completion. Red boundaries show the paired whole-tumor masks. 
+
+S14 Table S11. Model size, training cost, and inference cost on MRI (4 modalities). Parameters are in millions and exclude the shared MAISI-v2 autoencoder. The CoPeDiT row sums its three denois-ers. All runs use AMD Instinct MI250X GPUs, which have two GPU dies each. Training GPU hours are counted per die. The In-dep. and Indep. M. rows give the cost of training from scratch. Inference uses batch size one on one die and includes encoding, all sampling steps, and decoding. Generation produces all four modalities, and completion is averaged over the 14 observed sub-sets. Peak memory is the larger of the two tasks. The modality attention row is the part of AnySyn spent in these layers, mea-sured by bypassing them in the same runs.                                                                     
+
+> Method Parameters (M) Training Generation Completion Peak Total Trainable GPU h TFLOPs TFLOPs GB Indep. [43] 180.50 180.50 309.52 142.33 —10.81 Indep. M. [43] 185.11 185.11 314.31 —127.28 10.85 MLD [4] 773.23 773.23 783.86 144.73 380.79 16.28 MoPoE [33] 30.32 30.32 38.10 61.08 44.83 10.20 MMVAE+ [28] 11.73 11.73 22.68 61.08 44.83 10.12 DE [30] 1635.59 1635.59 311.98 341.49 325.24 16.73 CoPeDiT [22] 522.70 522.70 6562.81 —314.08 10.72 AnySyn 186.29 5.79 168.36 146.70 390.06 10.86 Modality attention 5.79 5.79 —4.37 17.67 —AnySyn ‡186.29 186.29 343.99 146.70 390.06 11.60
+
+S15

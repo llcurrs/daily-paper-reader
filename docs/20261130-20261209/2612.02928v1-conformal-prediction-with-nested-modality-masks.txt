@@ -1,0 +1,976 @@
+Title: Conformal Prediction with Nested Modality Masks
+
+URL Source: https://arxiv.org/pdf/2612.02928v1
+
+Published Time: Thu, 03 Dec 2026 01:41:59 GMT
+
+Number of Pages: 28
+
+Markdown Content:
+# Conformal Prediction with Nested Modality Masks 
+
+Alireza Moayedikia 1
+
+Abstract 
+
+Multimodal classifiers with incomplete inputs need prediction sets that are valid condi-tionally on which modalities are present. Mondrian calibration by modality-presence mask provides this but splits the calibration data across exponentially many masks, leaving rare masks with unstable or trivial thresholds. We study calibration that pools scores across masks ordered by inclusion of their observed modalities. If removing modalities never lowers the conformity-score quantile at the target level, a condition we call quantile dominance, then calibrating a mask on scores pooled from masks with fewer modalities is training-conditionally valid for every mask simultaneously with no assumption on the missingness mechanism; when the condition fails, the coverage loss is bounded by a one-sided discrepancy between the relevant quantiles. A data-driven pool-ing set, chosen without sample splitting, satisfies an oracle inequality and is never worse than mask-wise calibration. A minimax lower bound shows that per-mask sharpness over the dominance class is still governed by the calibration points carrying the exact mask, so dominance makes validity cheap while sharpness is attainable only adaptively. In synthetic experiments the bounds held in every setting, and under label-dependent missingness that preserves dominance, methods that re-mask calibration points under-covered while nested pooling remained valid. On three multimodal benchmarks with an evidential score, the condition held on two datasets once the score included a vacuity term; with this score, nested pooling kept per-mask coverage valid across calibration samples on all three datasets, unlike every method with an averaged or group-level guarantee, at the cost of larger prediction sets. 
+
+Keywords Conformal prediction · Missing modalities · Multimodal learning · Training-conditional coverage · Minimax lower bounds    
+
+> BAlireza Moayedikia amoayedikia@swin.edu.au
+> 1Department of Business Technology and Entrepreneurship, Swinburne University of Technology, Hawthorn, VIC 3122, Australia arXiv:2612.02928v1 [cs.LG] 2 Dec 2026 Conformal Prediction with Nested Modality Masks Page 2 of 28
+
+1 Introduction 
+
+When some input streams of a multimodal classifier are unavailable at test time, the accuracy of a trained model can drop sharply (Ma, Ren, Zhao, Testuggine, & Peng, 2022, Section 3 and Table 1), and its score distribution changes with the set of modalities present. A single calibration threshold then mixes regimes and can miscover particular modality configurations: under a pooled threshold whose score distribution is continuous, the over-coverage of some groups is exactly offset by the under-coverage of others in a sum weighted by the group probabilities, with a distortion governed by the spread of the group quantiles (Gao et al., 2026, Theorems 1–2). Mondrian conformal prediction (Vovk, 2012; Vovk, Gammerman, & Shafer, 2005) resolves this by calibrating separately within each modality-presence mask, and has been used for multimodal classification (Moayedikia, 2026) and regression (Azizi, 2026, Proposition 2) with missing modalities. Conformal calibration has also been applied to retrieval with incomplete multimodal queries (Li, Yang, Omama, Chinchali, & Topcu, 2024). As the number of modalities grows, however, the calibration set is split into exponentially many groups, one for each non-empty mask, and the per-group sample size controls both the variability of the realised coverage and the width of the resulting sets (Ding, Angelopoulos, Bates, Jordan, & Tibshirani, 2023, Section 1). Several lines of work address calibration with many groups. Clustered conformal prediction pools classes with similar score distributions and loses at most the within-cluster Kolmogorov–Smirnov distance in class-conditional coverage (Ding et al., 2023, Proposition 3). Conditional-calibration methods obtain coverage over finite families of overlapping groups (Gibbs, Cherian, & Candès, 2025, Corollary 1), with training-conditional error bounds that grow with the square root of the number of groups and inversely with the probability of each group (Bairaktari, Wu, & Wu, 2025, Corollary 3.3), building on group-conditional quantile regression (Jung, Noarov, Ramalingam, & Roth, 2023, Theorem 3.1); for groups that partition the input space, quantile regression on the calibration sample attains a one-sided bound of this form with explicit constants (Duchi, 2025, Corollary 2.2). These bounds match the minimax lower bound for binary witness classes of finite VC dimension (Areces, Cheng, Duchi, & Kuditipudi, 2024, Theorem 1). For missing covariates, mask-conditional validity can be obtained by augmenting calibration points with additional missingness under missing-completely-at-random (MCAR) assumptions and a stochastic-domination condition on conditional quantiles (Zaffran, Dieuleveut, Josse, & Romano, 2023, Theorem 5.3), and approximate mask-conditional coverage for all masks has been obtained through tree-embedding quantile regression with an estimation error of the order of the inverse fourth root of the calibration size at a fixed regularisation level, together with a regularisation bias and a representation error (Fan, Park, Vo, & Brunel, 2026a, Theorem 3.7), which gives the inverse eighth root once the regularisation is tuned (Fan et al., 2026a, Appendix D.1). Without restrictions on the distribution, mask-conditional validity forces uninformative sets for masks that are rare relative to the sample size (Zaffran, Josse, Romano, & Dieuleveut, 2024, Theorem 2.3). Under any missingness mechanism, exact mask-conditional validity is available when the likelihood ratio between artificially masked and genuinely incomplete data is known (Fan, Park, Vo, & Brunel, 2026b, Theorems 1– 2), and nonexchangeable conformal prediction (Barber, Candès, Ramdas, & Tibshirani, Conformal Prediction with Nested Modality Masks Page 3 of 28 
+
+2023, Theorem 2) attains it up to a total-variation term (Kong, Liu, Yang, & Zhong, 2026, Theorem 2). Borrowing strength across groups has also been studied for hierarchically structured data (Dunn, Wasserman, & Ramdas, 2023, Theorem 4), including prediction for groups with few observations (Mallick, Tchetgen Tchetgen, Dobriban, & Lee, 2026, Theorem 2.1). None of these results exploits the order structure of the modality masks. Masks are partially ordered by inclusion, with one mask nested in another when it observes a subset of its modalities, and it is natural to expect that a classifier is less certain when it sees fewer modalities. This paper turns that expectation into a calibration principle and characterises what it can and cannot deliver. 
+
+Contributions. 
+
+(i) We define dominance classes of score distributions ordered by mask inclusion, in a stochastic form (Definition 2) and a weaker form that constrains only the score quantile at the target level (Definition 3), and a nested-pooling calibration procedure that selects, for each mask, a pooling set from a fixed candidate family of masks with fewer modalities (Section 3). (ii) We prove that the procedure is training-conditionally valid at the nominal level for every mask simultaneously under quantile dominance, for any missingness mech-anism, and robust to violations through a one-sided discrepancy that compares score distributions only between the relevant quantiles (Theorem 1). (iii) We prove an oracle inequality for the over-coverage of every mask (Theorem 2): the selected threshold is never worse than mask-wise (Mondrian) calibration and adapts to the best available bias–variance trade-off, without sample splitting. (iv) We prove a two-point minimax lower bound (Theorem 4) showing that, uniformly over the dominance class, per-mask sharpness cannot beat the inverse square-root rate set by the number of calibration points carrying that exact mask, so the adaptivity of Theorem 2 is the appropriate target. (v) We study nested pooling empirically (Section 7). On synthetic data with known score distributions, the bounds of Theorems 1 and 2 hold in every setting, and an informative missingness mechanism separates nested pooling from methods that re-mask calibration points. On the scores of a trained evidential multimodal classifier on three public benchmarks, we check the dominance conditions and compare coverage and prediction-set size with mask-wise calibration and with existing group-conditional and missing-data methods. 
+
+2 Setting 
+
+This section fixes the statistical setting used throughout the paper. Section 2.1 introduces the modality-presence masks, their inclusion order and the conformity scores, without any assumption on the missingness mechanism. Section 2.2 defines the prediction sets and the training-conditional notion of mask-conditional validity that the calibration procedures are required to satisfy. Section 2.3 introduces the two dominance conditions on the score distributions that make pooling across nested masks possible, together with the discrepancies that measure departures from them. Conformal Prediction with Nested Modality Masks Page 4 of 28 
+
+2.1 Data, masks and scores 
+
+Consider classification with label space Y and M ≥ 2 modalities. The modality-presence mask SSS ∈ S := {0, 1}M \ { 000} records which modalities are observed, with Sm = 1 if modality m is present. We order masks componentwise, 
+
+sss′ ⪯ sss ⇐⇒ s′ 
+
+> m
+
+≤ sm for all m, (1) so that, under (1), sss′ ⪯ sss means that sss′ observes a subset of the modalities observed by sss.We write sss′ ≺ sss when in addition sss′̸ = sss, |sss| := ∑m sm, and ↓sss := {sss′ ∈ S : sss′ ⪯ sss} for the down-set of sss.Let (X,Y, SSS) ∼ P, where X collects the observed modalities. A conformity score 
+
+r : X × Y × S → R has been fitted on a separate training split and is held fixed; larger values indicate worse conformity. For instance, the evidential score of Moayedikia (2026) is of this form. Write R := r(X,Y, SSS) and define, for each mask, 
+
+πsss := P(SSS = sss) > 0, Fsss(t) := P(R ≤ t | SSS = sss), t ∈ R. (2) We use the conventions Fsss(−∞) := 0 and Fsss(+ ∞) := 1. Extending (2) to sets of masks, for A ⊆ S let πA := ∑sss′∈A πsss′ . The calibration sample D = {(Xi,Yi, SSSi)}ni=1 and the test point (Xn+1,Yn+1, SSSn+1) are i.i.d. from P, and Ri := r(Xi,Yi, SSSi).No assumption is made on how SSS depends on (X,Y ): the missingness mechanism is arbitrary. All distributional statements below concern the conditional laws Fsss of the scores under the actual mechanism. Because the guarantees below are conditional on the mask, they continue to hold if the mask frequencies at deployment differ from (πsss) while the laws Fsss stay the same; this is the group-wise covariate shift under which marginal coverage requires reweighting (Bhattacharyya & Barber, 2026, Theorem 5.1). 
+
+2.2 Prediction sets and coverage 
+
+A calibration procedure outputs thresholds bτ = ( bτsss)sss∈S , measurable with respect to D,and the prediction set 
+
+C(x, sss) := {y ∈ Y : r(x, y, sss) ≤ bτsss}. (3) Because the test point is independent of D, the coverage of the set (3) for mask sss
+
+conditional on the calibration sample is cov sss(bτ) := P Yn+1 ∈ C(Xn+1, SSSn+1) SSSn+1 = sss, D = Fsss(bτsss). (4) 
+
+Definition 1 (Training-conditional mask-conditional validity) . Let α, δ ∈ (0, 1) and 
+
+ε ≥ 0. A calibration procedure is (ε, δ )-MCV for a class P of distributions if, for every 
+
+P ∈ P,
+
+Pn
+
+Fsss(bτsss) ≥ 1 − α − ε for all sss ∈ S
+
+
+
+≥ 1 − δ . (5) Requirement (5) is the mask-conditional analogue of the (E, δ )-validity of Vovk (2012, Section 3), required simultaneously over all masks, and a training-conditional form of the mask-conditional validity (MCV) of Zaffran et al. (2023, Definition 5.2). It is stronger than the guarantee P(Yn+1 ∈ C | SSSn+1 = sss) ≥ 1 − α averaged over calibration Conformal Prediction with Nested Modality Masks Page 5 of 28 
+
+draws, which Mondrian calibration attains (Vovk, 2012, Proposition 3) and which the methods of Gibbs et al. (2025, Corollary 1) and Fan et al. (2026a, Proposition 3.5) attain for their respective groups. For a single group, split conformal prediction is training-conditionally valid with a slack of order plog (1/δ )/n (Vovk, 2012, Proposition 2a); see also Bian and Barber (2023, Theorem 1) and the two-sided bound of Duchi (2025, Proposition 2). Such guarantees cannot be obtained for full conformal prediction or the jackknife+ without further assumptions (Bian & Barber, 2023, Theorems 2–3); under algorithmic stability of the fitting algorithm, slightly inflated versions of both methods are training-conditionally valid (R. Liang & Barber, 2025, Theorems 3.2 and 3.5). Conditioning on the full input instead of the mask is not a useful target: any procedure that is valid conditionally on the input for every distribution must include each label with probability at least 1 − α at almost every non-atomic input value (Vovk, 2012, Proposition 4). 
+
+2.3 The dominance class 
+
+Definition 2 (Nested stochastic dominance) . A distribution P belongs to the dominance class P↓ if 
+
+Fsss′ (t) ≤ Fsss(t) for all t ∈ R and all sss′ ⪯ sss. (6) Equivalently, under (6) the score under a mask with fewer modalities is stochastically larger than the score under any mask that contains it. We write Pc 
+
+> ↓
+
+for the subclass in which every Fsss is continuous. To measure departures from dominance and the bias incurred by pooling, define for 
+
+A ⊆ S and sss ∈ S the one-sided discrepancies 
+
+∆+ 
+
+> A
+
+(sss) := max  
+
+> sss′∈A
+
+sup 
+
+> t∈R
+
+Fsss′ (t) − Fsss(t)
+
+> +
+
+, ∆− 
+
+> A
+
+(sss) := max  
+
+> sss′∈A
+
+sup 
+
+> t∈R
+
+Fsss(t) − Fsss′ (t)
+
+> +
+
+. (7) If P ∈ P↓ and A ⊆ ↓ sss, the first discrepancy in (7) vanishes, and the second equals the largest Kolmogorov–Smirnov distance between Fsss and the members of A.Validity at level 1 − α depends on the score distributions only through their behaviour around the (1 − α)-quantiles, which motivates a weaker condition. For each mask let 
+
+qsss := inf {t ∈ R : Fsss(t) ≥ 1 − α} (8) denote the (1 − α)-quantile of the score under mask sss.
+
+Definition 3 (Nested quantile dominance) . A distribution P belongs to the class P↓(α)
+
+if the quantiles (8) satisfy 
+
+qsss′ ≥ qsss for all sss′ ⪯ sss. (9) Condition (6) implies (9), so P↓ ⊆ P↓(α) for every α. The matching discrepancy restricts the comparison in (7) to the scores that lie between the quantiles of the pooled masks and that of sss. For A ⊆ S containing sss, let tA := min sss′∈A qsss′ and 
+
+∆+ 
+
+> A,α
+
+(sss) := max  
+
+> sss′∈A
+
+sup  
+
+> t∈[tA,qsss)
+
+Fsss′ (t) − Fsss(t)
+
+> +
+
+, (10) Conformal Prediction with Nested Modality Masks Page 6 of 28                         
+
+> t
+> 11−α
+> qsssqsss′
+> FsssFsss′
+> (a) P↓:Fsss′≤Fssseverywhere
+> t
+> crossing
+> qsssqsss′
+> (b) P↓(α)\P↓: curves cross, but qsss′≥qsss
+> t
+> ∆+
+> A,α(sss)
+> qssstA=qsss′
+> (c) violation: qsss′<qsss; gap measured only on [tA,qsss)
+
+Fig. 1 Score distribution functions of a mask sss (blue) and a mask sss′ ≺ sss with fewer modalities (green). (a) Nested stochastic dominance (Definition 2): the score with fewer modalities is stochastically larger. (b) The curves cross, so Definition 2 fails, yet the (1 − α)-quantiles keep the order of Definition 3; near the quantiles 
+
+Fsss′ ≤ Fsss, which is the situation found on CMU-MOSEI with λ = 0.5 in Section 7.2. (c) Quantile dominance fails; when the pool is A = {sss, sss′}, the coverage loss allowed by Theorem 1 is the largest gap Fsss′ − Fsss on the shaded window [tA, qsss), which is the local discrepancy (10); differences outside the window do not count. Logistic distribution functions, for illustration. 
+
+with the supremum over an empty interval equal to zero. Clearly ∆+ 
+
+> A,α
+
+(sss) ≤ ∆+ 
+
+> A
+
+(sss). If 
+
+P ∈ P↓(α) and A ⊆ ↓ sss, then tA = qsss, the interval in (10) is empty and ∆+ 
+
+> A,α
+
+(sss) = 0. Figure 1 illustrates the two conditions and the local discrepancy. 
+
+Remark 1 (Relation to existing domination assumptions) . Zaffran et al. (2023, Assump-tion A4) assume that conditional quantiles of Y | (Xobs , M) spread out as more covariates are missing, and combine it with MCAR missingness and Y ⊥⊥ M | X (Zaffran et al., 2023, Assumption A3, Theorem 5.3) to justify calibration on artificially masked points. Definitions 2 and 3 instead constrain the score distributions of the fitted model under the actual masks. Definition 3 shares with Assumption A4 the focus on quantiles, but concerns a single quantile of the conformity score rather than conditional quantiles of the response. Under missingness completely at random and Y ⊥⊥ M | X, the average conditional variance of the response is non-increasing as covariates are added (Zaffran et al., 2024, Proposition 3.2), which supports the same intuition. Neither definition involves artificial masking or a restriction on the missingness mechanism, and both can be checked empirically on held-out data (Section 7). 
+
+3 Nested-pooling calibration 
+
+Pooled quantiles. For A ⊆ S let IA := {i ≤ n : SSSi ∈ A} and nA := |IA|. For a level γ > 0let bτA(γ) be the ⌈γnA⌉-th smallest element of {Ri : i ∈ IA}, with bτA(γ) := + ∞ if nA = 0or γ > 1. 
+
+Candidate families. For each sss ∈ S fix, before seeing the data, a finite family A (sss)
+
+of subsets of ↓sss, each containing sss, and with {sss} ∈ A (sss). Let K := ∑sss∈S |A (sss)|. A canonical choice is the depth chain Ak(sss) := {sss′ ∈ ↓ sss : |sss| − | sss′| ≤ k}, k = 0, 1, . . . , |sss| − 1, (11) The chain (11) has A0(sss) = {sss}, |A (sss)| = |sss| ≤ M and log K ≤ log M + M log 2. Figure 2 shows the chain of the full mask for M = 3. Conformal Prediction with Nested Modality Masks Page 7 of 28 
+
+(1, 1, 1)(1, 1, 0) (1, 0, 1) (0, 1, 1)(1, 0, 0) (0, 1, 0) (0, 0, 1)                              
+
+> A0(sss) = {sss}
+> A1(sss)
+> A2(sss) = ↓sss
+> pool from masks with fewer modalities
+> |sss|=3
+> |sss′|=2
+> |sss′|=1
+> Fig. 2 Masks for M=3 modalities, ordered by inclusion (1) (an edge joins sss′≺ssswith |sss| − | sss′|=1). The shaded sets are the depth-chain candidates A0(sss)⊂A1(sss)⊂A2(sss)of (11) for the full mask sss= ( 1,1,1); nested pooling selects one of them by (13). Every candidate lies in the down-set ↓sss: a mask borrows calibration points only from masks with fewer modalities. The chain of any other mask is built in the same way inside its own down-set.
+
+Procedure. Given α, δ ∈ (0, 1), set for every A with nA ≥ 1
+
+εA :=
+
+s
+
+log (K/δ )
+
+2 nA
+
+, γA := 1 − α + εA, (12) with the convention εA := + ∞ and γA := + ∞ when nA = 0, so that bτA(γA) = + ∞ for such 
+
+A. Define the nested-pooling threshold and selected pooling set 
+
+bτsss := min  
+
+> A∈A(sss)
+
+bτA(γA), bA(sss) ∈ arg min  
+
+> A∈A(sss)
+
+bτA(γA). (13) The singleton {sss} gives the training-conditional version of Mondrian calibration, so (13) can only lower that threshold. The selection uses the same calibration data as the thresholds; validity of the selection is handled by a union bound over the K candidates rather than by sample splitting, in contrast with the clustering step of Ding et al. (2023, Section 2.1). Inflating the level is the standard route to training-conditional guarantees (Vovk, 2012, Proposition 2a), and replacing Hoeffding’s inequality by the exact binomial tail gives a sharper inflation (Vovk, 2012, Proposition 2b); for a single sample of identically distributed scores, Park, Bastani, Matni, and Lee (2020, Theorem 1) calibrate the level with such a binomial tail. 
+
+4 Main results 
+
+This section states the guarantees for nested-pooling calibration; all proofs are given in Section 5. Section 4.1 establishes training-conditional validity for every mask si-multaneously under quantile dominance, with an explicit loss when the condition fails. Section 4.2 bounds the over-coverage of every mask by an oracle inequality that com-pares the data-driven choice of pooling set with the best fixed choice. Section 4.3 gives minimax lower bounds, first without structure and then over the dominance class, which show which parts of the upper bounds can and cannot be improved. Conformal Prediction with Nested Modality Masks Page 8 of 28 
+
+4.1 Validity 
+
+Theorem 1 (Mask-conditional validity of nested pooling) . Let P be any distribution with πsss > 0 for all s ss, and let bτ be given by (13) . With probability at least 1 − δ over D,simultaneously for all s ss ∈ S ,Fsss(bτsss) ≥ 1 − α − ∆+ 
+
+> bA(sss),α
+
+(sss) ≥ 1 − α − max   
+
+> A∈A(sss)
+
+∆+ 
+
+> A,α
+
+(sss). (14) 
+
+In particular, the procedure is (0, δ )-MCV over P↓(α), and hence over P↓.
+
+The guarantee holds at the nominal level 1 − α, with the finite-sample price paid through the inflated levels γA. Under quantile dominance (9), a mask can borrow cali-bration points from every mask with fewer modalities without losing validity, whatever the missingness mechanism. When the condition fails, the loss in coverage is bounded by (10) (Figure 1c), which ignores how the score distributions compare away from the relevant quantiles. 
+
+4.2 Sharpness and adaptivity 
+
+Theorem 2 (Oracle inequality for over-coverage) . Suppose that F sss′ is continuous for every s ss′ ∈ S . With probability at least 1 − 2δ over D, (14) holds and, simultaneously for all s ss ∈ S ,Fsss(bτsss) ≤ 1 − α + min  
+
+> A∈A(sss)
+
+n
+
+2εA + ∆− 
+
+> A
+
+(sss)
+
+o
+
+. (15) The two terms in (15) are a variance term, which decreases with the pooled sample size 
+
+nA, and a pooling bias, which grows as masks with fewer modalities are added. Taking 
+
+A = {sss} shows that the over-coverage is never worse than 2 ε{sss} = p2 log (K/δ )/nsss, the training-conditional rate of mask-wise calibration (Vovk, 2012, Proposition 2a) up to the factor log K.
+
+Corollary 3 (Population form) . Under the conditions of Theorem 2, with probability at least 1 − 2δ − ∑sss ∑A∈A (sss) e−nπA/8, for all s ss ∈ S ,
+
+1 − α − max   
+
+> A∈A(sss)
+
+∆+ 
+
+> A,α
+
+(sss) ≤ Fsss(bτsss) ≤ 1 − α + min  
+
+> A∈A(sss)
+
+n
+
+2
+
+s
+
+log (K/δ )
+
+n πA
+
++ ∆− 
+
+> A
+
+(sss)
+
+o
+
+. (16) Under dominance, (16) shows that mask sss attains two-sided accuracy ε as soon as some candidate A ∈ A (sss) satisfies ∆− 
+
+> A
+
+(sss) ≤ ε/2 and nπA ≥ 16 log (K/δ )/ε2. The same bound applied to mask-wise calibration needs nπsss ≥ 16 log (K/δ )/ε2 for every mask, which under uniform mask frequencies means n ≳ 2M log (K/δ )/ε2.
+
+4.3 Lower bounds 
+
+The first lower bound requires no structure and follows from existing work. 
+
+Remark 2 (Unstructured lower bound) . Take the mask as the covariate and the class of all 
+
+{± 1}-valued functions of the mask as witnesses, which has VC dimension |S | = 2M −1. The construction of Areces et al. (2024, Theorem 1 and Appendix B.2) places the covariate uniformly on the shattered points and perturbs each point’s conditional score Conformal Prediction with Nested Modality Masks Page 9 of 28 
+
+density independently. It shows that the expected average over masks of |Fsss(bτsss) −
+
+(1 − α)| is at least of order p(2M − 1) α(1 − α)/n for any threshold estimator, once 
+
+n ≳ (2M − 1)/(α(1 − α)) . Without structure, the exponential dependence on M is therefore unavoidable. In the same spirit, Zaffran et al. (2024, Theorem 2.3) show that a procedure that is mask-conditionally valid for every distribution must return uninformative sets with probability close to 1 − α for masks whose probability is small relative to n−1/2.The perturbations in that construction move each mask’s score distribution indepen-dently and in either direction, so they leave P↓. The next result shows that imposing dominance still does not improve worst-case sharpness for an individual mask. 
+
+Theorem 4 (Minimax lower bound under dominance) . Fix α ∈ (0, 1), a mask s ss ∈ S
+
+and mask probabilities (πsss′ )sss′∈S with πsss > 0. Let 
+
+ζmax (α) := min 
+
+n α 
+
+> 2
+
+, 1 − α, √1 − α − (1 − α)
+
+o
+
+, n0(α) := α(1 − α)
+
+4 ζmax (α)2 . (17) 
+
+If n πsss ≥ n0(α), with n 0(α) as in (17) , then for every threshold bτsss that is a measurable function of D,
+
+sup 
+
+> P∈Pc
+> ↓
+
+EP Fsss(bτsss) − (1 − α) ≥ 116 
+
+s
+
+α(1 − α)
+
+n πsss
+
+, (18) 
+
+where the supremum is over distributions in Pc 
+
+> ↓
+
+with the given mask probabilities. 
+
+Because Pc 
+
+> ↓
+
+⊆ P↓(α), the bound (18) also holds with the supremum taken over the continuous members of P↓(α). Combined with the case A = {sss} of Theorem 3, the bound (18) shows that (nπsss)−1/2 is the minimax rate of per-mask sharpness over P↓, up to logarithmic factors. Dominance thus yields validity without any loss in the coverage level (Theorem 1), but improves sharpness only for distributions in which a large pooling set has small discrepancy ∆− 
+
+> A
+
+(sss), and Theorem 2 adapts to such distributions. Whether this adaptivity is itself minimax optimal is discussed in Section 8. 
+
+5 Proofs 
+
+Throughout, let H := σ (SSS1, . . . , SSSn). Since the triples (Xi,Yi, SSSi) are i.i.d., conditionally on H the scores R1, . . . , Rn are independent with Ri ∼ FSSSi . For A with nA ≥ 1 define the 
+
+H -measurable mixture 
+
+FA(t) := 1
+
+nA ∑
+
+> i∈IA
+
+FSSSi (t). (19) Because the mixture (19) averages the members of A, for every t and every sss,
+
+Fsss(t) − ∆− 
+
+> A
+
+(sss) ≤ FA(t) ≤ Fsss(t) + ∆+ 
+
+> A
+
+(sss). (20) 
+
+Lemma 5 (Concentration of pooled quantiles) . Fix A with n A ≥ 1, a level γ ∈ (0, 1] and 
+
+η > 0. Conditionally on H ,(a) if γ > 1 − α, then P FA(bτA(γ)) < 1 − α | H  ≤ exp  −2nA(γ − 1 + α)2;Conformal Prediction with Nested Modality Masks Page 10 of 28 
+
+(b) if F sss′ is continuous for all s ss′ ∈ A, then P FA(bτA(γ)) > γ +η | H  ≤ exp (−2nAη2).Proof. Let k := ⌈γnA⌉ ≤ nA.(a) Let t∗ := inf {t : FA(t) ≥ 1 − α}, which is finite because FA is a distribution function. By right-continuity FA(t∗) ≥ 1 − α, so FA(bτA(γ)) < 1 − α forces bτA(γ) <
+
+t∗, which means that at least k of the scores {Ri}i∈IA lie strictly below t∗. Let N :=
+
+∑i∈IA 1{Ri < t∗}. Conditionally on H this is a sum of independent indicators with 
+
+E[N | H ] = nAFA(t∗−) ≤ nA(1 − α), because FA(t) < 1 − α for every t < t∗. Since 
+
+k ≥ γnA, Hoeffding’s inequality (Hoeffding, 1963) gives the bound in (21), 
+
+P(N ≥ k | H ) ≤ P N − E[N | H ] ≥ nA(γ − 1 + α) | H  ≤ exp  −2nA(γ − 1 + α)2.
+
+(21) (b) If γ + η ≥ 1 the event is empty. Otherwise FA is continuous, so u := sup {t :
+
+FA(t) ≤ γ + η} satisfies FA(u) = γ + η. The event FA(bτA(γ)) > γ + η forces bτA(γ) > u,so at most k − 1 < γnA scores are at most u. With N′ := ∑i∈IA 1{Ri ≤ u} and E[N′ |
+
+H ] = nA(γ + η), Hoeffding’s inequality gives P(N′ < γnA | H ) ≤ exp (−2nAη2).The argument in part (a) follows the proof of Vovk (2012, Proposition 2a), extended from i.i.d. scores to independent scores with different distributions, which is what pooling across masks produces. 
+
+Proof of Theorem 1. Call a pair (sss, A) with A ∈ A (sss) active if nA ≥ 1 and γA ≤ 1. For an inactive pair, bτA(γA) = + ∞, so Fsss(bτA(γA)) = 1 ≥ 1 − α − ∆+ 
+
+> A,α
+
+(sss) directly. For each active pair, Theorem 5(a) with γ = γA bounds the conditional failure probability by exp (−2nAε2
+
+> A
+
+) = δ /K, using (12). A union bound over at most K active pairs shows that, conditionally on H and hence unconditionally, with probability at least 1 − δ ,
+
+FA
+
+ bτA(γA) ≥ 1 − α for all active pairs (sss, A). (22) Fix an active pair (sss, A), write τ := bτA(γA), which is finite, and work on the event (22). If Fsss(τ) ≥ 1 − α there is nothing to prove. Otherwise τ < qsss by the definition (8). Moreover τ ≥ tA: if τ < tA, then τ < qSSSi and hence FSSSi (τ) < 1 − α for every i ∈ IA,so that FA(τ) < 1 − α by (19), contradicting (22). Therefore τ ∈ [tA, qsss), and since 
+
+FA(τ) − Fsss(τ) is an average of the differences FSSSi (τ) − Fsss(τ) over SSSi ∈ A, the definition (10) gives 
+
+Fsss(τ) ≥ FA(τ) − max 
+
+> sss′∈A
+
+Fsss′ (τ) − Fsss(τ) 
+
+> +
+
+≥ 1 − α − ∆+ 
+
+> A,α
+
+(sss). (23) By (23) and the trivial bound for inactive pairs, Fsss(bτA(γA)) ≥ 1 − α − ∆+ 
+
+> A,α
+
+(sss) for every candidate A, and in particular for A = bA(sss), for which bτA(γA) = bτsss. This proves (14). Under P↓(α), every A ∈ A (sss) is contained in ↓sss, so ∆+ 
+
+> A,α
+
+(sss) = 0. 
+
+Proof of Theorem 2. Apply Theorem 5(b) with γ = γA and η = εA to every active pair 
+
+(sss, A), as defined in the proof of Theorem 1, and combine with the event of that theorem. A union bound shows that, with probability at least 1 − 2δ , (14) holds and FA(bτA(γA)) ≤
+
+1 − α + 2εA for all active pairs. For an inactive pair, either nA = 0 and εA = + ∞, or 
+
+γA > 1, so that εA > α and 1 − α + 2εA > 1; in both cases the bound below is trivial. Fix Conformal Prediction with Nested Modality Masks Page 11 of 28 
+
+sss and any active A ∈ A (sss). By (13), bτsss ≤ bτA(γA), and Fsss is non-decreasing, so by the left inequality in (20) we obtain the chain (24), 
+
+Fsss(bτsss) ≤ Fsss
+
+ bτA(γA) ≤ FA
+
+ bτA(γA) + ∆− 
+
+> A
+
+(sss) ≤ 1 − α + 2εA + ∆− 
+
+> A
+
+(sss). (24) Minimising the right-hand side of (24) over A gives (15). 
+
+Proof of Theorem 3. Since nA ∼ Bin (n, πA), the multiplicative Chernoff bound gives 
+
+P(nA < nπA/2) ≤ e−nπA/8. On the event nA ≥ nπA/2, we have 2 εA ≤ 2plog (K/δ )/(nπA).A union bound over the pairs (sss, A) combined with Theorem 2 gives the claim. 
+
+Proof of Theorem 4. Construction. Let Y = {1, 2}, let X ∈ [0, 1] be a scalar covariate, let Y = 1 almost surely, and let r(x, y, sss) := x. Then R = X and the coverage event is 
+
+{Xn+1 ≤ bτSSSn+1 }. Draw SSS from the given mask probabilities, and given SSS = sss′ draw X
+
+from a distribution function Fsss′ on [0, 1] chosen as in (25), 
+
+Fsss′ (t) = 
+
+
+
+t2, sss′ ≺ sss,
+
+√t, sss ≺ sss′,
+
+t, sss′ incomparable with sss,
+
+t ∈ [0, 1], (25) and Fsss ∈ { F+, F−}, where F+(t) = t and F− has the density in (26), 
+
+f −(t) = 
+
+
+
+1+ ζ
+
+> 1−α
+
+
+
+1{t ≤ 1−α}+
+
+
+
+1− ζα
+
+
+
+1{t > 1−α}, ζ :=
+
+s
+
+α(1 − α)
+
+4nπsss
+
+. (26) The perturbation (26) is the one used by Areces et al. (2024, Appendix B.2), applied to a single mask. By (17), the condition nπsss ≥ n0(α) is equivalent to ζ ≤ ζmax (α). In particular ζ ≤ α/2, so f − ≥ 1/2 on (1 − α, 1], and F−(1) = 1. Figure 3 draws the construction. 
+
+Membership in Pc 
+
+> ↓
+
+. All distribution functions in (25) and (26) are continuous. Write 
+
+L, U and I for the masks strictly below, strictly above and incomparable with sss. An incomparable mask cannot lie below a mask in L, since it would then lie below sss; nor above a mask in U, since it would then lie above sss. Apart from pairs within L or within 
+
+U, which have identical laws, the ordered pairs sss1 ≺ sss2 are therefore of six types: • L ≺ { sss} and {sss} ≺ U, which require t2 ≤ F±(t) ≤ √t;• L ≺ I, which requires t2 ≤ t;• I ≺ U, which requires t ≤ √t;• L ≺ U, which requires t2 ≤ √t;• I ≺ I, which holds with equality. Since t2 ≤ t ≤ √t on [0, 1], it remains to check t2 ≤ F±(t) ≤ √t. For F+ the inequalities are immediate. For F−, write c := ζ /(1 − α).• On [0, 1 − α], F−(t) = ( 1 + c)t ≥ t ≥ t2, and (1 + c)t ≤ √t holds whenever 
+
+t ≤ (1 + c)−2. This holds for all t ≤ 1 − α because ζ ≤ √1 − α − (1 − α) is equivalent to 1 − α ≤ (1 + c)−2.Conformal Prediction with Nested Modality Masks Page 12 of 28 
+
+• On (1 − α, 1], F− is the chord joining (1 − α, 1 − α + ζ ) to (1, 1). It lies above the chord of t 7 → t between the same abscissae, hence above t ≥ t2. It lies below the chord of the concave function √t, hence below √t, because 1 − α + ζ ≤ √1 − α.
+
+Separation. Let d±(τ) := |F±(τ) − (1 − α)| for τ ∈ [−∞, +∞]. The (1 − α)-quantile of F− is q− = ( 1 − α)/(1 + c), and c ≤ 1 because ζ ≤ 1 − α. We show that d+(τ) + 
+
+d−(τ) ≥ ζ /2 for all τ.• If τ ≤ q−: d+(τ) ≥ 1 − α − q− = ζ /(1 + c) ≥ ζ /2. • If q− < τ ≤ 1 − α: d+(τ) + d−(τ) = ( 1 − α − τ) + (( 1 + c)τ − (1 − α)) = cτ ≥
+
+cq − = ζ /(1 + c) ≥ ζ /2. • If τ > 1 − α: d−(τ) ≥ F−(1 − α) − (1 − α) = ζ .
+
+Indistinguishability. Let P± be the laws of one observation under the two choices. They differ only on {SSS = sss}. With H2(P, Q) := R (√dP − √dQ )2, using |√1 + x − 1| ≤ |x| for x ≥ − 1, we obtain (27), 
+
+H2(P+, P−) = πsss
+
+h
+
+(1 − α) √1 + c − 12 + α
+
+q 
+
+1 − ζα − 1
+
+2i
+
+≤ πsss
+
+ ζ 2
+
+1 − α + ζ 2
+
+α
+
+
+
+= πsssζ 2
+
+α(1 − α) .
+
+(27) The bound (27) matches the one in Areces et al. (2024, Appendix B.2) with πsss in place of their 1 /d. For product measures H2(( P+)n, (P−)n) ≤ nH 2(P+, P−), and TV ≤ H, so TV  (P+)n, (P−)n ≤ pnπsssζ 2/(α(1 − α)) = 1/2 by the choice of ζ .
+
+Le Cam’s two-point argument. For any measurable bτsss, the inequalities in (28) hold, 
+
+E+d+(bτsss) + E−d−(bτsss) ≥ 
+
+> Z
+
+ d+ + d−
+
+ d min (P+)n, (P−)n
+
+≥ ζ
+
+2
+
+
+
+1 − TV  (P+)n, (P−)n
+
+≥ ζ
+
+4 .
+
+(28) Hence, by (28), max ± E±d±(bτsss) ≥ ζ /8 = 116 
+
+pα(1 − α)/(nπsss). By (4), d±(bτsss) = 
+
+|Fsss(bτsss) − (1 − α)| under P±.
+
+6 Relation to prior results 
+
+Table 1 summarises how the present results relate to the closest guarantees in the literature. Three distinctions recur. 
+
+Direction and structure of pooling. Ding et al. (2023, Proposition 3) bound the loss from pooling by a two-sided, pairwise Kolmogorov–Smirnov distance within clusters learned on a separate split. Theorem 1 requires only the one-sided discrepancy (10), which compares distributions between the relevant quantiles and vanishes under quantile dominance, and the pooling sets are indexed by mask inclusion and selected without splitting. 
+
+Mechanism and masking. Zaffran et al. (2023, Theorem 5.3) establish mask-conditional validity of nested augmentation under MCAR missingness, Y ⊥⊥ M | X, and a domination assumption on conditional quantiles, with calibration points re-masked to Conformal Prediction with Nested Modality Masks Page 13 of 28  
+
+> Table 1 Guarantees most closely related to the present results.
+
+Result Coverage target Type Key conditions / rate Vovk (2012, Prop. 3) each category (mask) averaged over 
+
+D
+
+exchangeability Vovk (2012, Prop. 2a) marginal training-conditional slack plog (1/δ )/(2n)
+
+Ding et al. (2023, Prop. 3) each class averaged over 
+
+D
+
+within-cluster two-sided KS 
+
+≤ ε; sample split Zaffran et al. (2023, Thm. 5.3) each mask averaged over 
+
+D
+
+MCAR, Y ⊥⊥ M | X, quantile domination; re-masking Gibbs et al. (2025, Cor. 1) each group in finite H
+
+averaged over 
+
+D
+
+upper slack 
+
+|H |/(( n + 1)P(G)) 
+
+Bairaktari et al. (2025, Cor. 3.3) each group in finite H
+
+training-conditional 
+
+π−1
+
+> G
+
+ p |H |/n +
+
+plog (|H |/δ )/n
+
+Areces et al. (2024, Thm. 1) weighted, VC dim. d
+
+minimax lower bound 
+
+pdα(1 − α)/n
+
+Fan et al. (2026a, Thm. 3.7) each mask (approx.) training-conditional 
+
+u−1/8 after tuning ( u:calibration size +1) +
+
+representation error Theorem 1 (this work) each mask, nominal level training-conditional quantile dominance at level 1 − α; any mechanism; no splitting Theorem 2 (this work) each mask, upper training-conditional min A{2εA + ∆− 
+
+> A
+
+(sss)};continuous Fsss′
+
+Theorem 4 (this work) each mask minimax lower bound 
+
+> 116
+
+pα(1 − α)/(nπsss) over Pc                                                                 
+
+> ↓Conformal Prediction with Nested Modality Masks Page 14 of 28
+> t
+> 00.5111−α
+> t2: masks below sss
+> √t: masks above sssF+(t) = tF−
+> q−q+=1−αζ/(1+c)≥ζ/2
+> ζ
+> Fig. 3 The two-point construction in the proof of Theorem 4, drawn for α=0.3 and ζ=0.12. Masks below, above and incomparable with ssshave the fixed laws t2,√tand tof (25); the law of sssis either F+(t) = t
+> or F−with density (26). Both choices lie between t2and √t, so both distributions belong to Pc
+> ↓. Their
+> (1−α)-quantiles differ by ζ/(1+c)with c=ζ/(1−α), so every threshold misses level 1 −αby at least
+> ζ/4 under one of them; the two distributions differ only on mask sss, so only the calibration points carrying sss
+> can tell them apart.
+
+the test pattern; the generalisation CP-MDA-Nested ⋆ is mask-conditionally valid at level 1 − 2α under the same conditions (Zaffran et al., 2024, Theorem 4.3). Calibrating on artificially masked data incurs a coverage loss bounded by the discrepancy between the masked calibration distribution and the test distribution under the given mask (Fan et al., 2026b, Proposition 1), and weighting by the corresponding likelihood ratio (Fan et al., 2026b, Theorem 1) or, when the ratio is bounded, acceptance–rejection sampling with it (Fan et al., 2026b, Theorem 2) removes this loss. Our procedure uses the observed masks only, needs neither re-masking nor likelihood ratios, and makes no assumption on the missingness mechanism. 
+
+Training-conditional guarantees and rates. Mask-wise calibration and the observed-mask guarantee of Fan et al. (2026a, Proposition 3.5) hold on average over calibration draws. The all-mask guarantee of Fan et al. (2026a, Theorem 3.7) is approximate. For a fixed regularisation level λ ≤ 1 it has an estimation term of order λ −1/2u−1/4, a regularisation bias of order λ 1/2 and a representation error ∆K,m, where in their notation 
+
+u = |I2| + 1 is the calibration size plus one (Fan et al., 2026a, Section 3.3); tuning λ
+
+gives the rate u−1/8 (Fan et al., 2026a, Appendix D.1). Group-conditional coverage over overlapping groups, for example the upward-closed families {sss : sss ⪰ sss0}, is available from Gibbs et al. (2025, Corollary 1) and, in training-conditional form, from Bairaktari et al. (2025, Corollary 3.3). Those guarantees concern the groups in the chosen family rather than individual masks, and recovering every individual mask requires the 2 M − 1mask indicators, in which case the bound of Bairaktari et al. (2025, Corollary 3.3) carries the factor p|H |/n with |H | = 2M − 1. That bound involves an unspecified absolute Conformal Prediction with Nested Modality Masks Page 15 of 28 
+
+constant, so it does not translate into a computable inflation of the level; Duchi (2025, Corollary 2.2) gives explicit constants for quantile regression over a partition into groups, at the price of a log (n/d) factor. 
+
+7 Empirical study 
+
+This section evaluates the results of Section 4 empirically. Section 7.1 uses synthetic score distributions with known laws, so that coverage is computed exactly and each regime can be matched to the prediction of a specific result. Section 7.2 checks the dom-inance conditions of Section 2.3 on the scores of a trained multimodal classifier on three public benchmarks, and Section 7.3 compares the per-mask coverage of nested pooling and mask-wise calibration on the same scores. Section 7.4 reports the corresponding prediction-set sizes, and Section 7.5 compares nested pooling with existing methods for group-conditional and mask-conditional calibration. 
+
+> 7.1 Synthetic experiments
+
+The synthetic study uses score distributions that are known in closed form, so the coverage Fsss(bτsss) in (4) of every threshold is computed exactly rather than estimated on test points. In regimes R1–R3 the score given the mask is Gaussian, 
+
+R | { SSS = sss} ∼ N  β (M − | sss|) + θ s1, 1, (29) so that removing a modality raises the mean by β , while modality 1 raises it by θ .Regime R1 ( β = 0.05, θ = 0) and regime R2 ( β = 0.5, θ = 0) lie in P↓, with small and large pooling bias ∆− 
+
+> A
+
+(sss) in (7). Regime R3 ( β = 0.1, θ = 0.4) mimics the UR-FUNNY pattern of Section 7.2: removing modality 1 lowers the scores, so (9) fails for every pair that drops it together with at most two other modalities, in particular for every pair that drops modality 1 alone. Regime R4 tests an informative missingness mechanism. A label 
+
+Y ∈ { 0, 1} with P(Y = 1) = 1/2 is drawn first, modality m is then present independently with a probability pm(Y ) that is lower when Y = 1, and 
+
+R | { Y = y, SSS = sss} ∼ N  β (M − | sss|) + κ y, 1, β = 0.1, (30) so that Fsss is the mixture of the two laws in (30) with weights P(Y = y | SSS = sss). Masks with fewer modalities carry more examples with Y = 1. In R4a ( κ = 1.5) these examples are harder and nested stochastic dominance holds; in R4b ( κ = −1.5) they are easier, and the mechanism alone breaks (9). Masks are drawn either uniformly on S or, in the skewed case, with modality 
+
+m present independently with probability decreasing linearly from 0 .9 to 0 .3 in m,conditionally on SSS̸ = 000. In R4 the presence probabilities decrease linearly in m from 0.9 to 0 .5 when Y = 0 and from 0 .6 to 0 .2 when Y = 1 (moderate label dependence), or from 0 .95 to 0 .4 and from 0 .7 to 0 .1 (strong label dependence). We use n = 5000, 
+
+M ∈ { 3, 6, 10 }, α = δ = 0.1 and 500 independent calibration samples per setting, and compare nested pooling (13) with the depth chain (11), mask-wise calibration at the inflated level γ{sss}, Mondrian calibration at level ⌈(1 − α)( nsss + 1)⌉/nsss, and a single split-conformal threshold computed from all n scores. The exact discrepancies ∆+ 
+
+> A,α
+
+(sss)
+
+and ∆− 
+
+> A
+
+(sss) are evaluated on a grid of mesh 0 .002. Conformal Prediction with Nested Modality Masks Page 16 of 28 
+
+Table 2 reports the results. Under nested dominance (R1, R2, R4a) and under the violation of R3, nested pooling never produced a coverage below 1 − α for any mask in any of the 500 calibration samples, at every M and for both mask laws, with smallest 10th percentile 0 .914. Mondrian calibration, which is valid only on average over calibration draws, had at least one mask below 1 − α in at least 98% of the samples, and the single split-conformal threshold did so in at least 93%. Mask-wise calibration at the inflated level was valid but trivial: with uniform masks and M ≥ 6, every threshold was infinite. 
+
+Table 2 Synthetic experiments, n = 5000, α = δ = 0.1, 500 calibration samples per row. ¯ nsss: average calibration points per mask. Max ∆+: largest ∆+ 
+
+> A,α
+
+(sss) in (10) over masks and candidates. Fail: percentage of calibration samples in which at least one mask has coverage below 1 − α; for nested pooling also below the bound in (14) (column Thm 1). Trivial: percentage of mask thresholds equal to +∞. Min q0.1: smallest, over masks, 10th percentile of coverage. Over: over-coverage averaged over masks. nbA/nsss: median ratio of the selected pooled sample size to the mask’s own, over finite thresholds. Mondrian Mask-wise Nested pooling Regime M ¯nsss Max ∆+ Fail Trivial Fail Thm 1 Min q0.1 Over Trivial nbA/nsss
+
+Uniform masks (R1–R3), moderate label dependence (R4) 
+
+R1 3 714 0.000 99 0 0 0 0.926 0.045 0 2.9 6 79 0.000 100 100 0 0 0.941 0.081 33 12.6 10 5 0.000 100 100 0 0 0.956 0.098 83 159.5 R2 3 714 0.000 99 0 0 0 0.946 0.057 0 1.0 6 79 0.000 100 100 0 0 0.991 0.098 33 9.0 10 5 0.000 100 100 0 0 1.000 0.100 83 147.2 R3 3 714 0.063 98 0 0 0 0.914 0.041 0 2.9 6 79 0.063 100 100 0 0 0.939 0.080 33 12.6 10 5 0.063 100 100 0 0 0.962 0.098 83 159.5 R4a 3 714 0.000 98 29 0 0 0.932 0.062 14 1.0 6 79 0.000 100 100 0 0 0.971 0.094 41 9.9 10 5 0.000 100 100 0 0 0.982 0.100 87 75.7 R4b 3 714 0.165 98 29 97 0 0.883 0.034 14 2.8 6 79 0.266 100 100 100 0 0.870 0.057 41 12.5 10 5 0.271 100 100 90 0 0.880 0.093 87 81.3 
+
+Skewed masks (R1–R3), strong label dependence (R4) 
+
+R1 3 714 0.000 98 42 0 0 0.924 0.060 28 3.4 6 79 0.000 100 96 0 0 0.937 0.089 66 8.4 10 5 0.000 100 100 0 0 0.951 0.099 95 55.6 R2 3 714 0.000 98 42 0 0 0.926 0.070 28 1.0 6 79 0.000 100 96 0 0 0.974 0.097 66 5.1 10 5 0.000 100 100 0 0 0.996 0.100 95 39.0 R3 3 714 0.063 98 42 0 0 0.924 0.062 28 3.4 6 79 0.063 100 96 0 0 0.944 0.090 66 8.3 10 5 0.063 100 100 0 0 0.964 0.099 95 54.6 R4a 3 714 0.000 99 29 0 0 0.930 0.066 14 1.0 6 79 0.000 100 98 0 0 0.967 0.094 47 10.8 10 5 0.000 100 100 0 0 0.984 0.100 87 75.6 R4b 3 714 0.218 98 29 99 0 0.878 0.034 14 3.3 6 79 0.282 100 98 100 0 0.866 0.059 47 14.2 10 5 0.289 100 100 97 0 0.872 0.092 87 86.5 Conformal Prediction with Nested Modality Masks Page 17 of 28 
+
+R4b shows that the mechanism matters only through the laws Fsss. With the same kind of label-dependent missingness as R4a but easier examples in the masks with fewer modalities, quantile dominance fails with max ∆+ 
+
+> A,α
+
+(sss) between 0 .165 and 0 .289, and nested pooling falls below 1 − α in 90–100% of the samples, with smallest 10th percentile between 0 .866 and 0 .883. The lower bound of (14) was nevertheless never violated, in this or any other regime, in agreement with Theorem 1. In R3 the violation is smaller (max ∆+ 
+
+> A,α
+
+= 0.063) and did not reduce coverage below 1 − α. Figure 4(a) shows the same effect as θ grows: the bound of (14) for the full mask decreases from 0 .90 to 0 .72, while the 10th percentile of its coverage decreases only from 0 .941 to 0 .905, because the violating masks form only part of the pool and the inflated level γA moves the pooled quantile into the upper tail, as observed on UR-FUNNY in Section 7.3. 0.0 0.2 0.4 0.6 0.8 Violation size θ             
+
+> 0.75 0.80 0.85 0.90 0.95
+> 10 th percentile of coverage
+> (a) Full mask, regime R3, M= 4
+> Nested pooling Bound 1−α−max
+> A
+> Δ+
+> A,α
+> Mondrian
+> 10 210 3
+> nπs(full mask) 10 −5
+> 10 −4
+> 10 −3
+> 10 −2
+> 10 −1
+>  |Fs(̂ τs) − (1  − α)|
+> (b) Full mask, regime R1, M= 4
+> Mask-wise, inflated Nested pooling Mondrian Lower bound (Theorem 4 )
+
+Fig. 4 Synthetic experiments for the full mask with M = 4, uniform masks and 500 calibration samples per point. (a) Regime R3 with β = 0.1 and violation size θ in (29): 10th percentile of coverage and the lower bound of (14). The dashed line marks 1 − α. (b) Regime R1, n from 250 to 32000: mean absolute coverage error against nπsss, with the lower bound (18) of Theorem 4 (dashed). 
+
+The upper bound (15) was never violated either. The selected pooling sets follow the bias–variance trade-off in Theorem 2. With M = 3 and uniform masks, the median ratio 
+
+nbA/nsss is 2 .9 in R1, where pooling bias is small, and 1 .0 in R2, where pooling one level down already costs ∆− 
+
+> A
+
+(sss) ≈ 0.20, so the procedure returns the mask-wise threshold and matches its over-coverage of 0 .057. In R1 the average over-coverage falls to 0 .045. For larger M the union bound in (12) sets the limit: a candidate has a finite threshold only if γA ≤ 1, that is nA ≥ log (K/δ )/(2α2), which is about 540 points for M = 10, where 
+
+K = M2M−1 = 5120. With about five points per mask, only masks whose down-set holds that many points receive finite thresholds, and 83–95% of thresholds remain infinite, against 100% for mask-wise calibration. Figure 4(b) shows the corresponding rates for the full mask in R1. The mask-wise threshold is infinite until nπsss ≈ 270, and its error then decreases at the rate (nπsss)−1/2.Nested pooling is below it throughout, with error 0 .022 against 0 .036 at nπsss ≈ 2100, and its decrease flattens as n grows, which is consistent with the bias term ∆− 
+
+> A
+
+(sss) in (15) limiting how far it can pool. Mondrian calibration has the smallest absolute error because it targets 1 − α without inflation, but, as Table 2 shows, it does not satisfy (5). All three errors lie above the lower bound (18). Conformal Prediction with Nested Modality Masks Page 18 of 28 
+
+> 7.2 Real-data check of nested dominance
+
+We use the evidential multimodal classifier of Moayedikia (2026) on three public bench-marks: AV-MNIST (image and audio, M = 2, 10 classes) and CMU-MOSEI (text, audio and visual, M = 3, 7 classes) from MultiBench (P.P. Liang et al., 2021), and UR-FUNNY (text, audio and visual, M = 3, 2 classes) (Hasan et al., 2019; P.P. Liang et al., 2021). One model is trained per dataset with the training configuration of Moayedikia (2026). Every example of the calibration split ( n = 5000, 1995 and 1799, respectively) is then scored under every mask sss ∈ S by removing the absent modalities at inference, which yields paired samples from all score distributions Fsss. The conformity score is 
+
+rλ (x, y, sss) := 1 − ˆpy(x, sss) + λ u(x, sss), (31) where ˆ py is the predicted probability of the true label and u = Kc/S ∈ (0, 1] is the vacuity of the Dirichlet output, with Kc classes and Dirichlet strength S (Sensoy, Kaplan, & Kandemir, 2018, Equation (1)), as in Moayedikia (2026). The modality-specific Dirichlet opinions are fused by a Dempster–Shafer rule as in trusted multi-view classification (Han, Zhang, Fu, & Zhou, 2021, 2023), and evidential quantities of this kind have also been used to build conformity scores (Karimi & Samavi, 2024, Section 3). We evaluate (31) with λ = 0.5, the value used in training, and with λ = 0, which removes the vacuity term while keeping the same model. With λ = 0 the sets (3) threshold the predicted probability of each label within each mask, as in the plug-in least-ambiguous classifiers of Sadinle, Lei, and Wasserman (2019, Section 4.1), which minimise the expected set size under marginal coverage when the predicted probabilities are correct (Sadinle et al., 2019, Theorem 1). Throughout, α = δ = 0.1. For each pair sss′ ≺ sss we record whether the empirical quantiles violate (9), that is whether ˆ qsss′ < ˆqsss, together with the excess ˆ qsss − ˆqsss′ . We also estimate the discrepancy 
+
+∆+
+
+> {sss′}
+
+(sss) of (7) from the empirical distribution functions, globally and restricted to scores between the empirical quantiles of Fsss at levels 1 − α ± 0.05. Each estimate is compared with the 95th percentile of its distribution under 200 paired permutations, which swap the two scores of an example at random and so mimic equality of Fsss′ and Fsss.Table 3 shows that the weaker condition (9) can hold where (6) fails. On CMU-MOSEI with λ = 0.5, the permutation test detects a violation of stochastic dominance for five pairs over the whole score range, yet for none near the 0 .9 quantile and the quantile order holds for all twelve pairs (Figure 5, left), the situation of Figure 1b. AV-MNIST with λ = 0.5 satisfies both. Removing the vacuity term reverses the picture: with λ = 0 the quantile order fails for one of two pairs on AV-MNIST and for all twelve pairs on CMU-MOSEI. The vacuity term is what orders the scores. On every dataset, the average vacuity of the model decreases whenever a modality is added, for all pairs sss′ ≺ sss,so the term λ u raises the scores of masks with fewer modalities relative to those of their supermasks. This is consistent with the property of Dempster–Shafer combination that fusing an additional opinion never increases the uncertainty mass (Han et al., 2023, Proposition 3.3). UR-FUNNY violates the quantile order even with λ = 0.5, and the seven violating pairs are exactly those in which text is absent from sss′ and present in sss. With text present, the model is confident on most examples, whether correct or not, so the scores concentrate near 0 and near 1, and the 0 .9 quantile lies near 1 ( ˆ q ≈ 0.98 for every mask Conformal Prediction with Nested Modality Masks Page 19 of 28 
+
+Table 3 Checks of nested dominance on the calibration split. Pairs: all sss′ ≺ sss. Quantile order: pairs violating (9) at 1 − α = 0.9, with the largest excess ˆ qsss − ˆqsss′ (— if none). Permutation test: pairs whose estimated ∆+
+
+exceeds the 95th permutation percentile, over all scores (global) and near the 0 .9 quantile (local). 
+
+Quantile order Permutation test Dataset λ Pairs Violations Max excess Global Local AV-MNIST 0.5 2 0 — 0 00 2 1 0.011 2 2CMU-MOSEI 0.5 12 0 — 5 00 12 12 0.053 12 12 UR-FUNNY 0.5 12 7 0.333 6 70 12 12 0.410 10 12 0.2 0.4 0.6 0.8 1.0 1.2 score r(x, y, s)        
+
+> 0.0 0.2 0.4 0.6 0.8 1.0 empirical CDF  ̂  Fs
+> CMU-MOSEI 0.0 0.2 0.4 0.6 0.8 1.0 score r(x,y,s)
+> UR-FUNNY
+> TAVT+A T+V A+V T+A+V
+
+Fig. 5 Empirical distribution functions of the score (31) with λ = 0.5 under every mask (T: text, A: audio, V: visual), on the calibration split. The dashed line marks the level 1 − α = 0.9. Left: CMU-MOSEI, where masks with fewer modalities reach the level at larger scores. Right: UR-FUNNY, where masks containing text reach the level at larger scores than masks without it. Conformal Prediction with Nested Modality Masks Page 20 of 28 
+
+with text). Without text, predictions are uncertain and the scores concentrate around 0 .6, giving ˆ q between 0 .57 and 0 .65 (Figure 5, right). Adding a modality therefore lowers vacuity on this dataset too, but it raises the upper tail of 1 − ˆpy by more, because the confident errors it produces have scores near 1. This is a failure of Definition 3 that a vacuity term of the form (31) cannot repair. 
+
+7.3 Coverage of nested pooling and mask-wise calibration 
+
+For each dataset and λ we draw 200 random half-splits of the scored examples. In the calibration half, each example is assigned one mask uniformly at random and keeps only its score under that mask, so that every mask receives about n/(2|S |) calibration points: about 833 on AV-MNIST, 142 on CMU-MOSEI and 128 on UR-FUNNY. The masks are therefore missing completely at random in this experiment, which is a special case of the mechanisms covered by Theorem 1. In the test half, coverage under mask sss is the fraction of test examples whose score under sss is at most the threshold for sss. We compare three thresholds per mask: mask-wise (Mondrian) split conformal calibration (Vovk, 2012), whose guarantee holds on average over calibration draws; mask-wise calibration at the inflated level 1 − α + plog (K/δ )/(2nsss), the singleton candidate of (13), which is training-conditional; and nested pooling (13) with the depth-chain family (11). Training-conditional validity at (α, δ ) = ( 0.1, 0.1) requires the 10th percentile of the coverage over splits to be at least 0 .9 for every mask. Table 4 reports the results. Mondrian calibration has mean coverage between 0 .900 and 0 .907 for every mask, as its averaged guarantee predicts, but its 10th percentile falls below 0 .9 for every mask, so it is not training-conditionally valid at δ = 0.1. Mask-wise calibration at the inflated level is valid, but with about 140 points per mask, as on CMU-MOSEI and UR-FUNNY, the inflated level exceeds 1, the threshold is infinite and coverage is 1 on every mask. Nested pooling is valid on all three datasets when 
+
+λ = 0.5, with minimum 10th percentiles of 0 .934, 0 .969 and 0 .950, and it reduces the masks with coverage 1 to the three single-modality masks on CMU-MOSEI and to four masks on UR-FUNNY. Single-modality masks have no proper submask to pool with, so the depth-chain family leaves them with the mask-wise threshold.           
+
+> Table 4 Coverage over 200 calibration/test splits with α=δ=0.1. nsss: average calibration points per mask. Min q0.1: smallest, over masks, 10th percentile of coverage across splits. Coverage 1: masks whose mean coverage equals 1, out of |S|.
+
+Mondrian Mask-wise, inflated Nested pooling Dataset λ nsss Min q0.1 Coverage 1 Min q0.1 Coverage 1 AV-MNIST 0.5 833 0.885 0/3 0.934 0/3 0 833 0.885 0/3 0.903 0/3 CMU-MOSEI 0.5 142 0.866 7/7 0.969 3/7 0 142 0.863 7/7 0.837 3/7 UR-FUNNY 0.5 128 0.861 7/7 0.950 4/7 0 128 0.863 7/7 0.852 3/7 
+
+With λ = 0, the quantile order fails (Table 3) and nested pooling under-covers: the minimum 10th percentile is 0 .903 on AV-MNIST, 0 .837 on CMU-MOSEI and 0 .852 on Conformal Prediction with Nested Modality Masks Page 21 of 28 
+
+UR-FUNNY, in each case for the full mask, which pools the most. This is the loss that the robustness term in (14) allows. On UR-FUNNY with λ = 0.5, the quantile order also fails, yet coverage is maintained. The pooled threshold is the γA-quantile of a mixture in which the violating masks are only part of the pool, and the inflated level γA moves that quantile further into the upper tail, so the violations in Table 3 did not translate into a coverage loss in this experiment. 
+
+7.4 Prediction-set size 
+
+Prediction-set sizes are computed on the same 200 splits as in Section 7.3, so the coverage of every threshold is the one reported in Table 4. For each test example and mask sss, the set (3) contains the labels whose score (31) under sss is at most the threshold for sss, and we record its size and whether it contains all labels. Masks with a single modality have no proper submask, so nested pooling returns the mask-wise threshold for them, and Table 5 reports averages over the masks with at least two modalities: one on AV-MNIST and four on CMU-MOSEI and UR-FUNNY.     
+
+> Table 5 Prediction-set size over the 200 calibration/test splits of Table 4, averaged over masks with at least two modalities. Kc: number of classes. Size: mean number of labels in the set. Full: percentage of sets that contain all Kclabels.
+
+Mondrian Mask-wise, inflated Nested pooling Dataset λ Kc Size Full Size Full Size Full AV-MNIST 0.5 10 4.64 32.5 6.84 56.6 6.84 56.6 0 10 1.80 0.1 2.99 10.8 1.89 0.1 CMU-MOSEI 0.5 7 4.95 49.4 7.00 100.0 6.46 82.9 0 7 5.10 57.8 7.00 100.0 5.39 65.9 UR-FUNNY 0.5 2 1.71 71.0 2.00 100.0 1.94 93.8 0 2 1.71 71.1 2.00 100.0 1.79 79.2 
+
+Among the two training-conditionally valid procedures, nested pooling never gives larger sets than mask-wise calibration at the inflated level, as the construction (13) guarantees, and it gives smaller sets wherever the inflated mask-wise threshold is infinite. On CMU-MOSEI with λ = 0.5, the mean set size on masks with at least two modalities falls from 7 .00 to 6 .46 and the share of sets containing all seven labels from 100% to 82 .9%. On UR-FUNNY with λ = 0.5 the size falls from 2 .00 to 1 .94, with 93 .8% of sets still containing both labels. On AV-MNIST with λ = 0.5, the two procedures coincide on the full mask in every split: the audio-only scores are much larger than the image-only scores, so pooling one level down carries a large bias ∆− 
+
+> A
+
+(sss) and the selection returns the mask-wise threshold, as Theorem 2 anticipates. On AV-MNIST with λ = 0, where nested pooling remains valid (Table 4), the selection pools the full mask with both single-modality masks and reduces the mean set size from 2 .99 to 1 .89 and the share of full sets from 10 .8% to 0 .1%. On CMU-MOSEI and UR-FUNNY the gains are modest. With about 140 calibration points per mask, the inflated level γA in (12) remains about 0.95 even for the largest pool, which contains all seven masks and about 1000 points on CMU-MOSEI and 900 on UR-FUNNY. Mondrian calibration gives the smallest sets on every dataset, for example 4 .95 on Conformal Prediction with Nested Modality Masks Page 22 of 28 
+
+CMU-MOSEI with λ = 0.5, but it attains 1 − α only on average over calibration draws (Table 4), so its sets are not comparable with those of the two training-conditionally valid procedures. The same caution applies to the nested-pooling sets on CMU-MOSEI and UR-FUNNY at λ = 0 (5 .39 and 1 .79), which come with the under-coverage of the full mask reported in Table 4. Comparing the two values of λ for Mondrian calibration isolates the effect of the vacuity term on set size. On AV-MNIST the term more than doubles the mean set size on the full mask, from 1 .80 to 4 .64, whereas on the masks with at least two modalities of CMU-MOSEI (5 .10 and 4 .95) and UR-FUNNY (1 .71 in both cases) it leaves the size essentially unchanged. The term that makes quantile dominance hold (Section 7.2) thus has a cost in set size that depends on the dataset. 
+
+> 7.5 Comparison with baselines
+
+We compare nested pooling with the closest existing procedures, each implemented as described by its authors with the modality mask as the only covariate. Split conformal prediction and Mondrian calibration are as in Section 7.3. Conditional calibration (Gibbs et al., 2025, Section 2.2 and Algorithm 1) and Kandinsky conformal prediction (Bairaktari et al., 2025, Algorithms 1–2) use the first-order group family consisting of all masks and, for each modality, the masks that contain it; this is also the configuration of the coordinate-wise guarantee of Fan et al. (2026a, Theorem 3.4) without its tree embedding, which requires the raw inputs. Clustered conformal prediction (Ding et al., 2023, Sections 2.1–2.2) treats masks as classes and uses the tuning rule of Ding et al. (2023, Section 3.1). CP-MDA-Exact (Zaffran et al., 2023, Algorithm 1) calibrates mask 
+
+sss on the calibration points whose mask contains sss, re-scored under sss, and CP-MDA-Nested ⋆ (Zaffran et al., 2024, Algorithm 1 and Section 4.1) compares each calibration score with the test score under the intersection of the two masks. Both re-masking methods are applicable here only because every benchmark example was scored under every mask (Section 7.2). The guarantees differ: conditional calibration, clustered calibration and the two re-masking methods target coverage averaged over calibration draws, for groups, clusters and masks respectively, the latter two under missingness completely at random; Kandinsky conformal prediction targets training-conditional coverage of the groups, with an unspecified constant in its bound; nested pooling and inflated mask-wise calibration target training-conditional coverage of every mask. Table 6 reports the results. Only the two procedures designed for training-conditional validity of every mask keep the 10th percentile of coverage at or above 0 .9 for every mask: inflated mask-wise calibration everywhere, at the price of trivial sets on CMU-MOSEI and UR-FUNNY, and nested pooling with λ = 0.5 on all three datasets and with 
+
+λ = 0 on AV-MNIST. For every other method and setting the smallest 10th percentile lies between 0 .778 and 0 .888, and for split conformal prediction it falls to 0 .722. Mondrian calibration and the two re-masking methods attain mean coverage of at least 0 .899 for every mask, which is the averaged guarantee they target; masks are assigned completely at random in this protocol, so the assumptions of Zaffran et al. (2023, Theorem 5.3) and Zaffran et al. (2024, Theorem 4.3) hold. Conditional calibration, Kandinsky and clustered calibration guarantee coverage for groups or clusters rather than masks, and their smallest mean per-mask coverage falls to 0 .863, 0 .860 and 0 .854 on UR-FUNNY. Their sets, like those of Mondrian calibration and CP-MDA-Exact, are smaller than those of nested pooling, for example 4 .84 to 5 .07 labels against 6 .46 on CMU-MOSEI with Conformal Prediction with Nested Modality Masks Page 23 of 28       
+
+> Table 6 Comparison with existing methods on the 200 calibration/test splits of Table 4, with α=δ=0.1. Conditional calibration and Kandinsky use the groups of all masks and of masks containing each modality. Set sizes are averaged over masks with at least two modalities, as in Table 5.
+
+AV-MNIST CMU-MOSEI UR-FUNNY Method λ = 0.5 λ = 0 λ = 0.5 λ = 0 λ = 0.5 λ = 0
+
+Smallest 10 th percentile of per-mask coverage 
+
+Split conformal 0.728 0.863 0.822 0.786 0.722 0.793 Mondrian 0.885 0.885 0.866 0.863 0.861 0.863 Mask-wise, inflated 0.934 0.934 1.000 1.000 1.000 1.000 Conditional calibration 0.884 0.885 0.859 0.853 0.823 0.821 Kandinsky 0.883 0.884 0.856 0.851 0.817 0.817 Clustered 0.884 0.885 0.842 0.818 0.778 0.838 CP-MDA-Exact 0.885 0.885 0.872 0.863 0.861 0.868 CP-MDA-Nested ⋆ 0.887 0.888 0.880 0.879 0.882 0.881 Nested pooling 0.934 0.903 0.969 0.837 0.950 0.852 
+
+Smallest mean per-mask coverage 
+
+Split conformal 0.747 0.881 0.839 0.807 0.739 0.822 Mondrian 0.900 0.900 0.901 0.901 0.903 0.903 Mask-wise, inflated 0.946 0.945 1.000 1.000 1.000 1.000 Conditional calibration 0.899 0.900 0.888 0.883 0.866 0.863 Kandinsky 0.899 0.899 0.886 0.881 0.866 0.860 Clustered 0.900 0.900 0.887 0.875 0.854 0.883 CP-MDA-Exact 0.899 0.900 0.901 0.899 0.901 0.901 CP-MDA-Nested ⋆ 0.899 0.900 0.901 0.899 0.901 0.901 Nested pooling 0.946 0.909 0.979 0.857 0.968 0.869 
+
+Mean set size, masks with at least two modalities 
+
+Split conformal 8.95 1.83 5.37 4.89 1.66 1.60 Mondrian 4.64 1.80 4.95 5.10 1.71 1.71 Mask-wise, inflated 6.84 2.99 7.00 7.00 2.00 2.00 Conditional calibration 4.61 1.80 4.87 4.94 1.69 1.69 Kandinsky 4.59 1.79 4.84 4.91 1.69 1.69 Clustered 4.63 1.80 5.07 4.93 1.73 1.68 CP-MDA-Exact 4.64 1.80 4.92 5.06 1.71 1.71 CP-MDA-Nested ⋆ 7.85 6.50 5.22 5.23 1.91 1.91 Nested pooling 6.84 1.89 6.46 5.39 1.94 1.79 Conformal Prediction with Nested Modality Masks Page 24 of 28 
+
+λ = 0.5; the difference is the price of a guarantee that holds for the realised calibration sample and for every mask. CP-MDA-Nested ⋆, whose guarantee is at level 1 − 2α, gives large sets on AV-MNIST (7 .85 and 6 .50 labels). Because the masks are assigned completely at random in Table 6, the real-data comparison cannot show the effect of the missingness mechanism. Table 7 therefore repeats the comparison on the synthetic regimes of Section 7.1 with M = 3, n = 5000, uniform masks for R1 and R3 and moderate label dependence for R4, over 100 calibration samples. For CP-MDA-Exact, a calibration point is re-scored under a smaller mask by keeping its label and noise in (29) and (30).                                                                                 
+
+> Table 7 Comparison with existing methods on the synthetic regimes of Section 7.1 with M=3, n=5000 and
+> α=δ=0.1, over 100 calibration samples. Fail: percentage of calibration samples in which at least one mask has coverage below 1 −α. Min mean: smallest mean per-mask coverage. Coverage is computed exactly. R1 R3 R4a R4b Method Fail Min mean Fail Min mean Fail Min mean Fail Min mean Split conformal 93 0.894 100 0.855 100 0.830 100 0.858 Mondrian 96 0.899 98 0.899 97 0.899 99 0.899 Conditional calibration 94 0.900 98 0.899 100 0.880 100 0.880 Kandinsky 94 0.899 98 0.898 100 0.879 100 0.879 Clustered 98 0.899 99 0.899 98 0.899 99 0.899 CP-MDA-Exact 84 0.900 74 0.900 100 0.782 41 0.901 Nested pooling 00.931 00.919 00.941 97 0.889
+
+Nested pooling never fell below 1 − α in R1, R3 and R4a, while every other method did so in at least 74% of the calibration samples. The label-dependent mechanism of R4a separates the methods most clearly. Masks with more modalities carry fewer of the harder examples with Y = 1, so re-scoring them under a smaller mask produces scores that are stochastically smaller than those of the examples genuinely observed under that mask, and CP-MDA-Exact under-covers with smallest mean per-mask coverage 0 .782. Conditional calibration and Kandinsky lose their per-mask coverage in R4 as well, to 0.880 and 0 .879, because the mixture in (30) makes the mask-wise quantiles nonlinear in the modality indicators, whereas in R1 and R3 the score means (29) are linear in them and both methods attain mean coverage between 0 .898 and 0 .900 for every mask. In R4b, where quantile dominance fails, nested pooling under-covers as in Section 7.1, while CP-MDA-Exact keeps its mean coverage at 0 .901 because the richer masks now carry the harder examples, although it still falls below 1 − α for some mask in 41% of the calibration samples. 
+
+8 Discussion 
+
+This section places the results in context, states the main open question, and lists the limitations of the analysis and of the empirical study. Theorems 1, 2 and 4 separate two effects of the inclusion order. Validity comes at no cost in the coverage level: under quantile dominance, a mask can be calibrated on scores pooled from masks with fewer modalities, and the procedure remains training-conditionally valid for every mask simultaneously, whatever the missingness mechanism. Sharpness, in contrast, is not improved uniformly. Theorem 4 shows that over the Conformal Prediction with Nested Modality Masks Page 25 of 28 
+
+dominance class the error in per-mask coverage cannot fall below the rate set by the calibration points that carry the exact mask, so any gain from pooling must come from distributions in which a large pooling set has a small discrepancy ∆− 
+
+> A
+
+(sss). Theorem 2 shows that the data-driven choice of pooling set adapts to such distributions without sample splitting. The empirical study is consistent with this picture: nested pooling was valid wherever quantile dominance held, and its sets were smaller than those of inflated mask-wise calibration wherever the latter was trivial (Tables 5 and 6). Theorem 4 leaves open whether the adaptivity of Theorem 2 is itself optimal. A natural formalisation restricts the dominance class to distributions for which a given pooling set has small discrepancy. 
+
+Conjecture 6 (Adaptive minimax rate) . Fix α ∈ (0, 1), mask probabilities (πsss′ )sss′∈S , a mask s ss with πsss > 0, a set A ⊆ ↓ sss with s ss ∈ A, and ρ ≥ 0. Let P↓(sss; A, ρ) be the set of distributions in Pc 
+
+> ↓
+
+with these mask probabilities and ∆− 
+
+> A
+
+(sss) ≤ ρ. Then, for n πsss ≥ n0(α)
+
+with n 0(α) as in (17) , and up to constants depending on α and logarithmic factors, 
+
+inf 
+
+> bτsss
+
+sup 
+
+> P∈P↓(sss;A,ρ)
+
+EP Fsss(bτsss) − (1 − α) ≍ min 
+
+n
+
+(nπsss)−1/2, ρ + ( nπA)−1/2o
+
+. (32) The upper bound in (32) follows, up to logarithmic factors, from the arguments of Theorems 1 to 3 applied to the mask sss alone with the two candidates A (sss) = {{ sss}, A},so that no union bound over other masks is needed, by taking the confidence level of order n−1/2 and using |Fsss(bτsss) − (1 − α)| ≤ 1 to pass from a high-probability bound to the expectation. One route to the lower bound combines the two-point construction in the proof of Theorem 4, with the perturbation size capped at ρ, with a second construction that tilts all masks in A jointly; such a tilt preserves the inclusion order and leaves only the nA pooled points informative. Establishing (32) would show that nested pooling with a candidate family containing A attains the best rate available under the additional knowledge that A is a good pooling set. 
+
+> 8.1 Limitations
+
+Cost of the union bound. The level inflation (12) pays log (K/δ ) with K = ∑sss |A (sss)|,which for the depth chain grows as M2M−1. A candidate has a finite threshold only if 
+
+nA ≥ log (K/δ )/(2α2), which is about 540 points for M = 10 and α = δ = 0.1, and in the synthetic study with n = 5000 most thresholds remained infinite at that M (Table 2). The bound is also based on Hoeffding’s inequality; a sharper tail bound for sums of independent, non-identically distributed indicators, or a smaller candidate family chosen from prior knowledge of the modalities, would reduce this cost. 
+
+Dependence on the score. Quantile dominance is a property of the conformity score of the fitted model, not of the data alone. On the three benchmarks it held only when the score contained the vacuity term, and it failed on UR-FUNNY for every pair in which text is added (Table 3). The vacuity term enters the score in the same way for every label, so it orders the quantiles across masks without changing the ranking of labels for a given input, and on AV-MNIST it more than doubled the mean set size of Mondrian calibration (Table 5). When the condition fails, Theorem 1 still bounds the loss by the local discrepancy (10), but this term has to be estimated from the per-mask samples, Conformal Prediction with Nested Modality Masks Page 26 of 28 
+
+which are small for rare masks, and in the synthetic regime R4b the 10th percentile of coverage of nested pooling fell to 0 .866 (Table 2). 
+
+Scope of the empirical study. The real-data experiments use a single trained model per dataset and complete benchmark data from which modalities are removed at inference, with masks assigned uniformly at random to calibration points. They therefore show the behaviour of the procedure under missingness completely at random only; the effect of an informative mechanism was studied in the synthetic regime R4 alone (Table 7). With about 140 calibration points per mask, the gains in set size on CMU-MOSEI and UR-FUNNY were modest (Table 5), and methods with guarantees averaged over calibration draws gave smaller sets (Table 6); the difference is the price of a guarantee that holds for the realised calibration sample. Finally, the guarantees assume that calibration and test points are drawn from the same distribution of scores given the mask; they are unaffected by a change in mask frequencies, but not by a change in the score distribution under a mask. 
+
+> 8.2 Conclusion
+
+Modality-presence masks are ordered by inclusion, and this order can be turned into a calibration principle for multimodal prediction with missing modalities. When removing modalities does not lower the conformity-score quantile at the target level, a mask can be calibrated on scores pooled from masks with fewer modalities. Nested-pooling calibra-tion exploits this with a data-driven choice of pooling set: it is training-conditionally valid for every mask simultaneously under any missingness mechanism, degrades gracefully when the condition fails, and adapts to the best bias–variance trade-off in its candidate family. The minimax lower bound shows that the inclusion order makes validity cheap but cannot make per-mask sharpness uniformly better than mask-wise calibration, so adaptivity is the appropriate target. On synthetic data the bounds held in every setting, and an informative missingness mechanism separated nested pooling from methods that re-mask calibration points. On three multimodal benchmarks the condition held once the score contained a vacuity term, nested pooling with that score kept per-mask coverage valid across calibration samples on all three datasets, unlike every method with an averaged or group-level guarantee, and the failures that occurred without the vacuity term were those that the robustness term of the validity bound predicts. Settling the adaptive minimax rate and designing scores for which the dominance condition holds by construction are the main questions left open.  
+
+> Funding
+
+This research received no specific funding.  
+
+> Data Availability
+
+AV-MNIST, CMU-MOSEI and UR-FUNNY are publicly available through MultiBench (P.P. Liang et al., 2021).  
+
+> Code Availability
+
+The code used for the experiments is available from the author on reasonable request. 
+
+Declarations  
+
+> Conflict of interest
+
+The author declares no conflict of interest. Conformal Prediction with Nested Modality Masks Page 27 of 28 
+
+References 
+
+Areces, F., Cheng, C., Duchi, J., Kuditipudi, R. (2024). Two fundamental limits for uncertainty quantification in predictive inference. Proceedings of the thirty seventh conference on learning theory (Vol. 247, pp. 186–218). Azizi, I. (2026). Conformal calibration for multi-modal regression with missing modalities. Proceedings of the symposium on conformal and probabilistic prediction with applications (Vol. 329, pp. 1–35). (arXiv:2608.07795) Bairaktari, K., Wu, J., Wu, Z.S. (2025). Kandinsky conformal prediction: Beyond class- and covariate-conditional coverage. Proceedings of the 42nd international conference on machine learning (Vol. 267, pp. 2581–2602). Barber, R.F., Candès, E.J., Ramdas, A., Tibshirani, R.J. (2023). Conformal prediction beyond exchangeability. 
+
+The Annals of Statistics , 51 (2), 816–845, https://doi.org/10.1214/23-AOS2276 Bhattacharyya, A., & Barber, R.F. (2026). Group-weighted conformal prediction. Electronic Journal of Statistics , 20 (1), 1171–1199, https://doi.org/10.1214/26-EJS2506 Bian, M., & Barber, R.F. (2023). Training-conditional coverage for distribution-free predictive inference. 
+
+Electronic Journal of Statistics , 17 (2), 2044–2066, https://doi.org/10.1214/23-EJS2145 Ding, T., Angelopoulos, A.N., Bates, S., Jordan, M.I., Tibshirani, R.J. (2023). Class-conditional conformal prediction with many classes. Advances in neural information processing systems (Vol. 36, pp. 64555–64576). (arXiv:2306.09335) Duchi, J.C. (2025). Sample-conditional coverage in split-conformal prediction. Advances in neural information processing systems (Vol. 38). (arXiv:2503.00220) Dunn, R., Wasserman, L., Ramdas, A. (2023). Distribution-free prediction sets for two-layer hierarchical models. Journal of the American Statistical Association , 118 (544), 2491–2502, https://doi.org/ 10.1080/01621459.2022.2060112 Fan, J., Park, J., Vo, T.P.T., Brunel, N.J.-B. (2026a). Beyond imputation: Mask-adaptive conformal prediction via tree embeddings on general missing data mechanisms. Advances in neural information processing systems (Vol. 39). (arXiv:2611.01724) Fan, J., Park, J., Vo, T.P.T., Brunel, N.J.-B. (2026b). Mask-conditional conformal prediction: Valid uncertainty for all missing data mechanisms. Proceedings of the 29th international conference on artificial intelligence and statistics. (arXiv:2512.14221) Gao, Z., Liu, P., Yang, A.Y., Belbahri, M., Cresswell, J.C., Asgharian, M. (2026). On the burden of achieving fairness in conformal prediction. Advances in neural information processing systems (Vol. 39). (arXiv:2605.14260) Gibbs, I., Cherian, J.J., Candès, E.J. (2025). Conformal prediction with conditional guarantees. Journal of the Royal Statistical Society Series B: Statistical Methodology , 87 (4), 1100–1126, https://doi.org/ 10.1093/jrsssb/qkaf008 (arXiv:2305.12616) Han, Z., Zhang, C., Fu, H., Zhou, J.T. (2021). Trusted multi-view classification. International conference on learning representations. (arXiv:2102.02051) Han, Z., Zhang, C., Fu, H., Zhou, J.T. (2023). Trusted multi-view classification with dynamic evidential fusion. IEEE Transactions on Pattern Analysis and Machine Intelligence , 45 (2), 2551–2566, https:// doi.org/10.1109/TPAMI.2022.3171983 Hasan, M.K., Rahman, W., Bagher Zadeh, A., Zhong, J., Tanveer, M.I., Morency, L.-P., Hoque, M.E. (2019). UR-FUNNY: A multimodal language dataset for understanding humor. Proceedings of the conference on empirical methods in natural language processing (EMNLP) (pp. 2046–2056). Hoeffding, W. (1963). Probability inequalities for sums of bounded random variables. Journal of the American Statistical Association , 58 (301), 13–30, Jung, C., Noarov, G., Ramalingam, R., Roth, A. (2023). Batch multivalid conformal prediction. International conference on learning representations. (arXiv:2209.15145) Karimi, H., & Samavi, R. (2024). Evidential uncertainty sets in deep classifiers using conformal prediction. 
+
+Proceedings of the symposium on conformal and probabilistic prediction with applications (Vol. 230, Conformal Prediction with Nested Modality Masks Page 28 of 28 
+
+pp. 1–25). Kong, J., Liu, Y., Yang, G., Zhong, D. (2026). Fair conformal prediction for incomplete covariate data. 
+
+Statistics and Computing , 36 , 23, https://doi.org/10.1007/s11222-025-10775-8 Li, P.-h., Yang, Y., Omama, M., Chinchali, S., Topcu, U. (2024). Any2Any: Incomplete multimodal retrieval with conformal prediction. arXiv preprint arXiv:2411.10513. Liang, P.P., Lyu, Y., Fan, X., Wu, Z., Cheng, Y., Wu, J., . . . others (2021). MultiBench: Multiscale benchmarks for multimodal representation learning. Advances in neural information processing systems (NeurIPS), datasets and benchmarks track. 
+
+Liang, R., & Barber, R.F. (2025). Algorithmic stability implies training-conditional coverage for distribution-free prediction methods. The Annals of Statistics , 53 (4), 1457–1482, https://doi.org/10.1214/ 25-AOS2510 Ma, M., Ren, J., Zhao, L., Testuggine, D., Peng, X. (2022). Are multimodal transformers robust to missing modality? Proceedings of the IEEE/CVF conference on computer vision and pattern recognition (pp. 18177–18186). Mallick, S., Tchetgen Tchetgen, E., Dobriban, E., Lee, Y. (2026). Generalized hierarchical conformal prediction. arXiv preprint arXiv:2608.15500. Moayedikia, A. (2026). Conformal fusion under missing modalities. arXiv preprint arXiv:2608.07183. Park, S., Bastani, O., Matni, N., Lee, I. (2020). PAC confidence sets for deep neural networks via calibrated prediction. International conference on learning representations. (arXiv:2001.00106) Sadinle, M., Lei, J., Wasserman, L. (2019). Least ambiguous set-valued classifiers with bounded error levels. Journal of the American Statistical Association , 114 (525), 223–234, https://doi.org/10.1080/ 01621459.2017.1395341 Sensoy, M., Kaplan, L., Kandemir, M. (2018). Evidential deep learning to quantify classification uncertainty. 
+
+Advances in neural information processing systems (Vol. 31). (arXiv:1806.01768) Vovk, V. (2012). Conditional validity of inductive conformal predictors. Proceedings of the asian conference on machine learning (Vol. 25, pp. 475–490). (arXiv:1209.2673) Vovk, V., Gammerman, A., Shafer, G. (2005). Algorithmic learning in a random world . New York: Springer. Zaffran, M., Dieuleveut, A., Josse, J., Romano, Y. (2023). Conformal prediction with missing values. 
+
+Proceedings of the 40th international conference on machine learning (Vol. 202, pp. 40578–40604). (arXiv:2306.02732) Zaffran, M., Josse, J., Romano, Y., Dieuleveut, A. (2024). Predictive uncertainty quantification with missing covariates. arXiv preprint arXiv:2405.15641.
